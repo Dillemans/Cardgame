@@ -4,9 +4,19 @@ class_name ComputerPlayer
 
 
 static func act(b: Battle) -> void:
+	if b.can_mulligan() and not _can_place_piece(b):
+		b.mulligan()
+		return
 	if _use_piece(b) or _use_card(b):
 		return
 	b.end_turn()
+
+
+static func _can_place_piece(b: Battle) -> bool:
+	for card in b.s.hand[b.s.active]:
+		if Cards.is_piece(card) and not b.card_targets(card).is_empty():
+			return true
+	return false
 
 
 static func _use_piece(b: Battle) -> bool:

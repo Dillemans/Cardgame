@@ -36,6 +36,7 @@ var _slide := {}
 var _log_lines: Array[String] = []
 var _font := ThemeDB.fallback_font
 var _end_button: Button
+var _mulligan_button: Button
 var _info: Label
 var _log_label: Label
 
@@ -45,6 +46,9 @@ func _ready() -> void:
 	_log_label = _add_label(Rect2(980, 66, 285, 390))
 	_end_button = _add_button("End turn", Rect2(980, 566, 280, 104), _on_end_turn)
 	_end_button.add_theme_font_size_override("font_size", 32)
+	_mulligan_button = _add_button("New hand (once)\nEnemy gets +%d energy" % Battle.MULLIGAN_ENERGY,
+		Rect2(980, 466, 280, 84), _on_mulligan)
+	_mulligan_button.add_theme_font_size_override("font_size", 22)
 	_add_button("Menu", Rect2(20, 10, 130, 46), func(): menu_requested.emit())
 	_after_action()
 	if battle.s.active == Battle.ENEMY:
@@ -103,6 +107,12 @@ func _click(at: Vector2) -> void:
 func _deselect() -> void:
 	_selected_card = -1
 	_selected_piece = -1
+
+
+func _on_mulligan() -> void:
+	if battle.s.active == Battle.PLAYER and battle.mulligan():
+		_deselect()
+		_after_action()
 
 
 func _on_end_turn() -> void:
@@ -201,6 +211,7 @@ func _refresh() -> void:
 	# Green when there is nothing useful left to do.
 	_end_button.modulate = GREEN if my_turn and not _anything_left() else Color.WHITE
 	_log_label.text = "\n".join(_log_lines)
+	_mulligan_button.visible = my_turn and battle.can_mulligan()
 	_info.text = HELP
 	var p := battle.piece_at(_hover)
 	if p.is_empty() and _selected_piece >= 0:
@@ -216,6 +227,8 @@ func _refresh() -> void:
 
 
 func _anything_left() -> bool:
+	if battle.can_mulligan():
+		return true
 	for card in battle.s.hand[Battle.PLAYER]:
 		if not battle.card_targets(card).is_empty():
 			return true

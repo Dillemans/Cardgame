@@ -22,6 +22,8 @@ const PLAYER := 0
 const ENEMY := 1
 const NOBODY := -1
 const SAVE_VERSION := 3
+## Redrawing the opening hand gives the opponent this much energy, once.
+const MULLIGAN_ENERGY := 1
 
 var s := {}
 ## What just happened, for the screen to animate. Not saved.
@@ -42,6 +44,9 @@ static func create(battle_seed: int = -1) -> Battle:
 		"pieces": [], "rng": 0,
 		# Resource tiles that already gave energy this turn.
 		"paid": [],
+		"mulligan_used": [false, false],
+		# Added to a side's energy at the start of its next turn, then cleared.
+		"extra_energy": [0, 0],
 	}
 	for side in 2:
 		b.s.draw[side] = Cards.STARTER_DECK.duplicate()
@@ -53,6 +58,8 @@ static func create(battle_seed: int = -1) -> Battle:
 static func from_data(data: Dictionary) -> Battle:
 	var b := Battle.new()
 	b.s = data.duplicate(true)
+	# Battles saved before mulligans existed do not have these yet.
+	b.s.merge({"mulligan_used": [false, false], "extra_energy": [0, 0]})
 	b._rng.state = b.s.rng
 	return b
 
@@ -140,6 +147,12 @@ func energy_income(side: int) -> int:
 	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + bonus
 
 
+## The opening hand can be redrawn once, before playing anything.
+func can_mulligan() -> bool:
+	return (not is_over() and s.turn == 1 and not s.mulligan_used[s.active]
+		and s.hand[s.active].size() == HAND_SIZE)
+
+
 ## Tiles where the active side may use this card from its hand.
 func card_targets(card: String) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -210,6 +223,21 @@ func attack_targets(p: Dictionary, from: Vector2i = Vector2i(-1, -1)) -> Array[V
 
 
 # --- Actions. Each returns false and changes nothing if it is not allowed. ---
+
+func mulligan() -> bool:
+	if not can_mulligan():
+		return false
+	var side: int = s.active
+	s.mulligan_used[side] = true
+	s.extra_energy[1 - side] += MULLIGAN_ENERGY
+	s.draw[side].append_array(s.hand[side])
+	s.hand[side].clear()
+	_shuffle(s.draw[side])
+	_draw_hand(side)
+	_log(side, "drew a new hand: +%d energy for %s" % [
+		MULLIGAN_ENERGY, "the enemy" if side == PLAYER else "you"])
+	return true
+
 
 func play_card(hand_index: int, tile: Vector2i) -> bool:
 	var side: int = s.active
@@ -307,13 +335,18 @@ func add_piece(card: String, side: int, tile: Vector2i, merged := false) -> Dict
 
 func _start_turn() -> void:
 	var side: int = s.active
-	s.energy[side] = energy_income(side)
+	s.energy[side] = energy_income(side) + s.extra_energy[side]
+	s.extra_energy[side] = 0
 	s.paid = []
 	for p in s.pieces:
 		if p.owner == side:
 			_collect_energy(p)
 			p.moved = false
 			p.attacked = false
+	_draw_hand(side)
+
+
+func _draw_hand(side: int) -> void:
 	for i in HAND_SIZE:
 		if s.draw[side].is_empty():
 			s.draw[side] = s.discard[side]
