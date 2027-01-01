@@ -15,6 +15,7 @@ func _init() -> void:
 	test_wells_give_energy()
 	test_effects()
 	test_blocking()
+	test_hitting_back()
 	test_merging()
 	test_mulligan()
 	test_decks()
@@ -25,7 +26,7 @@ func _init() -> void:
 	test_preview_and_reasons()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 16, "only %d of 16 tests reached their end" % finished)
+	check(finished == 17, "only %d of 17 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -186,7 +187,26 @@ func test_blocking() -> void:
 	put(b, "guard", 0, Vector2i(3, 2))
 	var target := put(b, "archer", 1, Vector2i(4, 2))
 	b.attack(archer.id, target.pos)
-	check(target.hp == 1 and archer.hp == 3, "own guard protects the archer from shots back")
+	check(target.hp == 1 and archer.hp == 3, "archer shoots over its own guard unharmed")
+	finished += 1
+
+
+func test_hitting_back() -> void:
+	# Attacker, target, tiles between them, and the damage the attacker takes.
+	for c in [
+		["archer", "archer", 2, 0], ["archer", "archer", 1, 0], ["archer", "spitter", 2, 0],
+		["spitter", "archer", 1, 0], ["archer", "soldier", 2, 0], ["archer", "soldier", 1, 2],
+		["soldier", "archer", 1, 2], ["soldier", "soldier", 1, 2],
+	]:
+		var what := "%s hits %s from %d" % [c[0], c[1], c[2]]
+		var b := Battle.create(1)
+		var attacker := put(b, c[0], 0, Vector2i(2, 1))
+		var target := put(b, c[1], 1, Vector2i(2 + c[2], 1))
+		var health: int = attacker.hp
+		check(b.attack_outcome(attacker, target.pos).taken == c[3], what + ": preview")
+		var hit := ComputerPlayer._best_hit(b, attacker, [] as Array[Vector2i], target)
+		check((hit.loss > 0.0) == (c[3] > 0), what + ": the computer expects the same")
+		check(b.attack(attacker.id, target.pos) and attacker.hp == health - c[3], what + ": damage taken")
 	finished += 1
 
 

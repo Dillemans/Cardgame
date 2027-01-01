@@ -155,7 +155,7 @@ static func _best_hit(b: Battle, p: Dictionary, tiles: Array[Vector2i], target: 
 	for tile: Vector2i in [p.pos] + tiles:
 		if not b.can_hit(p, tile, target.pos):
 			continue
-		var answered := b.can_hit(target, target.pos, tile)
+		var answered := Battle.hits_back(target, p, tile)
 		var loss := 0.0
 		if answered:
 			loss = _worth(p) * (3.0 if strength >= p.hp
@@ -280,7 +280,7 @@ static func _attack_value(b: Battle, p: Dictionary, from: Vector2i, target: Vect
 		value += 4.0
 	if my_attack >= other.hp:
 		value += _worth(other) * 3.0
-	if b.can_hit(other, target, from):
+	if Battle.hits_back(other, p, from):
 		value -= their_attack * 1.5
 		if their_attack >= p.hp:
 			value -= _worth(p) * 3.0

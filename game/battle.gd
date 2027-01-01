@@ -165,6 +165,14 @@ func can_hit(p: Dictionary, from: Vector2i, target: Vector2i) -> bool:
 	return true
 
 
+## Does `target` hit back when `attacker` hits it from `from`? Only at a
+## neighbour, and a ranged piece never hits back at another ranged piece.
+static func hits_back(target: Dictionary, attacker: Dictionary, from: Vector2i) -> bool:
+	if distance(target.pos, from) > 1:
+		return false
+	return Cards.ALL[target.card].range == 1 or Cards.ALL[attacker.card].range == 1
+
+
 func energy_income(side: int) -> int:
 	var bonus := SECOND_SIDE_BONUS if (side == ENEMY
 		and s.turn <= SECOND_SIDE_BONUS_TURNS and s.difficulty != Difficulty.EASY) else 0
@@ -262,8 +270,7 @@ func attack_outcome(p: Dictionary, tile: Vector2i) -> Dictionary:
 		return {"damage": power, "kills": s.base_hp[1 - p.owner] <= power, "taken": 0, "dies": false}
 	var target := piece_at(tile)
 	# Both hit at the same moment, so a destroyed piece still deals its damage.
-	# Only an attacker outside the target's range stays unharmed.
-	var taken := Cards.attack(target.card, target.merged) if can_hit(target, tile, p.pos) else 0
+	var taken := Cards.attack(target.card, target.merged) if hits_back(target, p, p.pos) else 0
 	return {"damage": power, "kills": target.hp <= power, "taken": taken, "dies": taken >= p.hp}
 
 
