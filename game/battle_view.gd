@@ -13,20 +13,17 @@ const BLUE := Color(0.30, 0.56, 0.92)
 const RED := Color(0.88, 0.36, 0.34)
 const GOLD := Color(0.95, 0.78, 0.30)
 const GREEN := Color(0.45, 0.85, 0.50)
-const HELP := "How to play
+const HELP := "Goal: destroy the red base.
 
-Click a card, then a green tile.
-Click a piece, then a green tile to move or a red tile to attack.
+Tap a card or piece, then a green tile to place or move, or a red tile to attack.
 
 Green ring: can still move.
 Red dot: can attack now.
 Dark: done this turn.
 
-Yellow tiles (from turn 3): +1 energy right away when you step on one, and again each turn you start with a piece on it.
+Yellow tiles (from turn 3): +1 energy when you step on one or start your turn there.
 
-Three of the same piece merge into a stronger one where you place the third.
-
-Destroy the red base on the right."
+Three of the same piece merge where you place the third."
 
 var battle: Battle
 var seconds_per_enemy_action := 0.6
