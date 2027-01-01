@@ -22,7 +22,7 @@ Green ring: can still move.
 Red dot: can attack now.
 Dark: done this turn.
 
-Yellow tiles: step on one from turn 3 to capture it. You get +1 energy at the start of each of your turns, even after you leave, until the enemy steps on it.
+Yellow tiles (from turn 3): +1 energy right away when you step on one, and again each turn you start with a piece on it.
 
 Destroy the red base on the right."
 
@@ -139,9 +139,7 @@ func _after_action() -> void:
 			"number":
 				_float_text(e.tile, e.text, GREEN if e.text.begins_with("+") else Color.WHITE)
 			"energy":
-				_float_text(e.tile, "+1", GOLD if battle.s.wells[e.tile] == Battle.PLAYER else RED, 1.8, 44)
-			"captured":
-				_float_text(e.tile, "Captured!", GOLD, 1.8, 20, 50)
+				_float_text(e.tile, "+1", GOLD if e.side == Battle.PLAYER else RED, 1.8, 44)
 			"move":
 				var p := battle.piece_by_id(e.id)
 				_animate_slide(e.id, Vector2(e.from - p.pos) * TILE, 0.25)
@@ -251,12 +249,13 @@ func _draw() -> void:
 			var tile := Vector2i(x, y)
 			var rect := _tile_rect(tile)
 			draw_rect(rect, Color(0.20, 0.22, 0.27))
-			if battle.s.wells.has(tile):
-				var holder: int = battle.s.wells[tile]
+			if tile in Battle.WELLS:
 				if battle.wells_open():
-					draw_rect(rect, Color(GOLD, 0.35))
-					draw_rect(rect.grow(-3), GOLD if holder == Battle.NOBODY else _side_color(holder), false, 5)
-					_text("+1", rect.position + Vector2(0, 54), TILE - 6, 22, GOLD)
+					# Dimmed once it has paid out this turn.
+					var strength := 0.4 if tile in battle.s.paid else 1.0
+					draw_rect(rect, Color(GOLD, 0.35 * strength))
+					draw_rect(rect.grow(-3), Color(GOLD, strength), false, 5)
+					_text("+1", rect.position + Vector2(0, 54), TILE - 6, 22, Color(GOLD, strength))
 				else:
 					draw_rect(rect.grow(-2), Color(GOLD, 0.5), false, 2)
 					_text("Opens", rect.position + Vector2(0, 38), TILE - 6, 16, GOLD)
@@ -284,7 +283,7 @@ func _draw() -> void:
 	_text("Energy", Vector2(20, 590), 120, 20, GOLD)
 	# During the enemy turn this shows what the player has left, which is unused.
 	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 640), 120, 48, GOLD)
-	var tiles: int = s.wells.values().count(Battle.PLAYER)
+	var tiles := battle.next_turn_tile_energy()
 	_text("Next turn: %d" % battle.next_turn_energy(), Vector2(10, 672), 140, 17, Color.WHITE)
 	if tiles > 0:
 		_text("(%d from tiles)" % tiles, Vector2(10, 694), 140, 15, GOLD)

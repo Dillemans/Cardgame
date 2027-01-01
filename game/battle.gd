@@ -7,21 +7,21 @@ const COLUMNS := 7
 const ROWS := 5
 const BASES := [Vector2i(0, 2), Vector2i(6, 2)]
 const WELLS := [Vector2i(3, 0), Vector2i(3, 2), Vector2i(3, 4)]
-## Resource tiles can be captured from this turn on, so both sides can get there.
+## Resource tiles give energy from this turn on, so both sides can get there.
 const WELLS_OPEN_TURN := 3
 const BASE_HEALTH := 20
 const START_ENERGY := 2
 const MAX_ENERGY := 8
 const HAND_SIZE := 5
 ## Going first is a big advantage, so the enemy gets extra energy early on.
-## In 300 battles of computer against computer the first side won 272 without
-## this, and 149 with it.
+## In 300 battles of computer against computer the first side won 278 without
+## this, and 137 with it.
 const SECOND_SIDE_BONUS := 2
 const SECOND_SIDE_BONUS_TURNS := 2
 const PLAYER := 0
 const ENEMY := 1
 const NOBODY := -1
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 
 var s := {}
 ## What just happened, for the screen to animate. Not saved.
@@ -39,10 +39,10 @@ static func create(battle_seed: int = -1) -> Battle:
 		"version": SAVE_VERSION, "turn": 1, "active": PLAYER, "winner": NOBODY, "next_id": 1,
 		"base_hp": [BASE_HEALTH, BASE_HEALTH], "energy": [0, 0],
 		"draw": [[], []], "hand": [[], []], "discard": [[], []],
-		"pieces": [], "wells": {}, "rng": 0,
+		"pieces": [], "rng": 0,
+		# Resource tiles that already gave energy this turn.
+		"paid": [],
 	}
-	for well in WELLS:
-		b.s.wells[well] = NOBODY
 	for side in 2:
 		b.s.draw[side] = Cards.STARTER_DECK.duplicate()
 		b._shuffle(b.s.draw[side])
@@ -98,14 +98,20 @@ static func distance(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
-## Energy the player gets next turn, if no resource tile changes hands.
+## Extra energy the player starts the next turn with if their pieces stay put.
+func next_turn_tile_energy() -> int:
+	if s.turn + 1 < WELLS_OPEN_TURN:
+		return 0
+	return s.pieces.filter(func(p): return p.owner == PLAYER and p.pos in WELLS).size()
+
+
 func next_turn_energy() -> int:
-	return mini(START_ENERGY + s.turn, MAX_ENERGY) + s.wells.values().count(PLAYER)
+	return mini(START_ENERGY + s.turn, MAX_ENERGY) + next_turn_tile_energy()
 
 
 func energy_income(side: int) -> int:
 	var bonus := SECOND_SIDE_BONUS if side == ENEMY and s.turn <= SECOND_SIDE_BONUS_TURNS else 0
-	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + s.wells.values().count(side) + bonus
+	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + bonus
 
 
 ## Tiles where the active side may use this card from its hand.
@@ -216,7 +222,7 @@ func move_piece(id: int, tile: Vector2i) -> bool:
 	events.append({"type": "move", "id": id, "from": p.pos})
 	p.pos = tile
 	p.moved = true
-	_capture_well(p)
+	_collect_energy(p)
 	return true
 
 
@@ -256,8 +262,6 @@ func end_turn() -> bool:
 		s.turn += 1
 		if s.turn == WELLS_OPEN_TURN:
 			events.append({"type": "log", "text": "Resource tiles are open!"})
-			for p in s.pieces:
-				_capture_well(p)
 	_start_turn()
 	return true
 
@@ -267,11 +271,10 @@ func end_turn() -> bool:
 func _start_turn() -> void:
 	var side: int = s.active
 	s.energy[side] = energy_income(side)
-	for well in s.wells:
-		if s.wells[well] == side:
-			events.append({"type": "energy", "tile": well})
+	s.paid = []
 	for p in s.pieces:
 		if p.owner == side:
+			_collect_energy(p)
 			p.moved = false
 			p.attacked = false
 	for i in HAND_SIZE:
@@ -284,11 +287,15 @@ func _start_turn() -> void:
 		s.hand[side].append(s.draw[side].pop_back())
 
 
-func _capture_well(p: Dictionary) -> void:
-	if wells_open() and s.wells.get(p.pos, p.owner) != p.owner:
-		s.wells[p.pos] = p.owner
-		events.append({"type": "captured", "tile": p.pos})
-		_log(p.owner, "captured a resource tile")
+## A tile pays when a piece steps on it or starts its turn there, but only once
+## per turn, so pieces cannot take turns on the same tile.
+func _collect_energy(p: Dictionary) -> void:
+	if not wells_open() or p.pos not in WELLS or p.pos in s.paid:
+		return
+	s.paid.append(p.pos)
+	s.energy[p.owner] += 1
+	events.append({"type": "energy", "tile": p.pos, "side": p.owner})
+	_log(p.owner, "gained 1 energy")
 
 
 func _damage_piece(p: Dictionary, amount: int) -> void:

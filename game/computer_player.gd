@@ -42,8 +42,12 @@ static func _use_piece(b: Battle) -> bool:
 
 static func _place_value(b: Battle, p: Dictionary, tile: Vector2i) -> float:
 	var value := -1.0 * Battle.distance(tile, Battle.BASES[1 - p.owner])
-	if b.s.wells.get(tile, p.owner) != p.owner:
-		value += 5.0
+	if tile in Battle.WELLS:
+		# Staying pays next turn, stepping on it also pays now. Cheap pieces
+		# are the best ones to risk there.
+		value += 3.0 - 0.2 * Cards.ALL[p.card].cost
+		if tile != p.pos and b.wells_open() and tile not in b.s.paid:
+			value += 2.0
 	var best_attack := 0.0
 	for target in b.attack_targets(p, tile):
 		best_attack = maxf(best_attack, _attack_value(b, p, tile, target))
@@ -94,7 +98,7 @@ static func _use_card(b: Battle) -> bool:
 
 static func _nearest_goal(b: Battle, tile: Vector2i) -> int:
 	var nearest := Battle.distance(tile, Battle.BASES[1 - b.s.active])
-	for well in b.s.wells:
-		if b.s.wells[well] != b.s.active:
+	for well in Battle.WELLS:
+		if b.piece_at(well).get("owner", Battle.NOBODY) != b.s.active:
 			nearest = mini(nearest, Battle.distance(tile, well))
 	return nearest

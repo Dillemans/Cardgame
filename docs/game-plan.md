@@ -8,7 +8,7 @@ Build a deck, place its pieces on a small board, and outsmart a computer opponen
 - No stress: no timers. Simple to play, hard to master.
 - One battle takes 3 to 15 minutes.
 - Energy starts low and grows every turn of a battle.
-- Capturing resource tiles gives extra energy.
+- Stepping on resource tiles, or starting a turn on them, gives extra energy.
 - The player moves every piece on purpose. Pieces differ in how they can move.
 - The computer's plans are not shown.
 - Win by destroying the enemy base. After a loss you can simply go again.
@@ -28,11 +28,12 @@ Later idea: challenge events made of several battles.
 ## First version of the rules (all open to change)
 
 - The board is 7 by 5 tiles. Each base has 20 health.
-- You have 2 energy on turn 1, then 1 more each turn, up to 8. Each captured resource tile adds 1. Unused energy is lost.
+- You have 2 energy on turn 1, then 1 more each turn, up to 8. Resource tiles can add more. Unused energy is lost.
 - You draw 5 cards each turn and discard what is left at the end.
 - Pieces are placed in the two columns on your own side and can act from the next turn.
 - Each turn a piece can move once and then attack once. Attacking ends its turn.
 - When pieces fight, both deal their damage at the same moment, even if one or both are destroyed. Only a ranged piece attacking from a distance its target cannot reach avoids being hit. Later, abilities may change this.
-- Resource tiles open on turn 3. A piece already waiting on one captures it at that moment; after that, walking onto one captures it. It stays yours until the enemy walks onto it.
+- Resource tiles open on turn 3. From then on a tile gives 1 energy right away when a piece steps on it, and 1 again at the start of each turn a piece is still there. Nobody owns a tile, and each tile pays at most once per turn. This rewards daring moves with cheap pieces.
+- Ranged pieces can shoot over other pieces.
 - A destroyed piece goes to your discard pile, so you can draw it again.
 - The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns.
