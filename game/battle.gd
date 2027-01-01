@@ -36,7 +36,9 @@ var events: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 
 
-static func create(battle_seed := -1, difficulty := Difficulty.NORMAL) -> Battle:
+## `decks` holds the deck ids from Cards.DECKS for the player and the enemy.
+static func create(battle_seed := -1, difficulty := Difficulty.NORMAL,
+		decks := [Cards.DEFAULT_DECK, Cards.DEFAULT_DECK]) -> Battle:
 	var b := Battle.new()
 	if battle_seed >= 0:
 		b._rng.seed = battle_seed
@@ -48,6 +50,7 @@ static func create(battle_seed := -1, difficulty := Difficulty.NORMAL) -> Battle
 		"base_hp": [BASE_HEALTH, BASE_HEALTH], "energy": [0, 0],
 		"draw": [[], []], "hand": [[], []], "discard": [[], []],
 		"pieces": [], "rng": 0,
+		"decks": decks.duplicate(),
 		# Resource tiles that already gave energy this turn.
 		"paid": [],
 		"mulligan_used": [false, false],
@@ -55,7 +58,7 @@ static func create(battle_seed := -1, difficulty := Difficulty.NORMAL) -> Battle
 		"extra_energy": [0, 0],
 	}
 	for side in 2:
-		b.s.draw[side] = Cards.STARTER_DECK.duplicate()
+		b.s.draw[side] = Cards.DECKS[decks[side]].cards.duplicate()
 		b._shuffle(b.s.draw[side])
 	b._start_turn()
 	return b
@@ -65,7 +68,8 @@ static func from_data(data: Dictionary) -> Battle:
 	var b := Battle.new()
 	b.s = data.duplicate(true)
 	# Battles saved by older versions do not have these yet.
-	b.s.merge({"difficulty": Difficulty.NORMAL, "mulligan_used": [false, false], "extra_energy": [0, 0]})
+	b.s.merge({"difficulty": Difficulty.NORMAL, "mulligan_used": [false, false], "extra_energy": [0, 0],
+		"decks": [Cards.DEFAULT_DECK, Cards.DEFAULT_DECK]})
 	b._rng.state = b.s.rng
 	return b
 
@@ -185,8 +189,9 @@ func card_targets(card: String) -> Array[Vector2i]:
 				if is_empty(Vector2i(x, y)):
 					result.append(Vector2i(x, y))
 		return result
+	# Spells that hit every enemy piece are cast by picking any one of them.
 	for p in s.pieces:
-		if Cards.ALL[card].effect == "damage":
+		if Cards.ALL[card].effect != "heal":
 			if p.owner != side:
 				result.append(p.pos)
 		elif p.owner == side and p.hp < Cards.health(p.card, p.merged):
@@ -249,6 +254,82 @@ func attack_targets(p: Dictionary, from := Vector2i(-1, -1)) -> Array[Vector2i]:
 	return result
 
 
+## What attacking `tile` would do. The attack itself uses this too, so the
+## preview on screen always matches. `kills` on a base means the battle is won.
+func attack_outcome(p: Dictionary, tile: Vector2i) -> Dictionary:
+	var power := Cards.attack(p.card, p.merged)
+	if tile == BASES[1 - p.owner]:
+		return {"damage": power, "kills": s.base_hp[1 - p.owner] <= power, "taken": 0, "dies": false}
+	var target := piece_at(tile)
+	# Both hit at the same moment, so a destroyed piece still deals its damage.
+	# Only an attacker outside the target's range stays unharmed.
+	var taken := Cards.attack(target.card, target.merged) if can_hit(target, tile, p.pos) else 0
+	return {"damage": power, "kills": target.hp <= power, "taken": taken, "dies": taken >= p.hp}
+
+
+# --- Why something is not possible, in words for the player ---
+
+const WAITING := "Just placed: acts next turn"
+
+
+func why_no_card(card: String) -> String:
+	var cost: int = Cards.ALL[card].cost
+	if cost > s.energy[s.active]:
+		return "Needs %d energy, you have %d" % [cost, s.energy[s.active]]
+	if not card_targets(card).is_empty():
+		return ""
+	if Cards.is_piece(card):
+		return "No free tile on your side"
+	return "None of your pieces is hurt" if Cards.ALL[card].effect == "heal" else "No enemy piece to hit"
+
+
+## Empty if the piece can still move or attack.
+func why_idle(p: Dictionary) -> String:
+	if not move_targets(p).is_empty() or not attack_targets(p).is_empty():
+		return ""
+	if p.get("new", false):
+		return WAITING
+	if p.attacked:
+		return "Done: it attacked this turn"
+	if p.get("stuck", false):
+		return "Stuck in a web, and nothing in reach"
+	if p.moved:
+		return "Moved, and nothing in reach"
+	return "Blocked in, and nothing in reach"
+
+
+## For an empty tile the piece cannot move to.
+func why_no_move(p: Dictionary) -> String:
+	if p.get("new", false):
+		return WAITING
+	if p.attacked:
+		return "Done: it attacked this turn"
+	if p.get("stuck", false):
+		return "Stuck in a web: it cannot move"
+	if p.moved:
+		return "Already moved this turn"
+	return "Cannot move there"
+
+
+## For an enemy piece or base the piece cannot attack.
+func why_no_attack(p: Dictionary, tile: Vector2i) -> String:
+	if p.get("new", false):
+		return WAITING
+	if p.attacked:
+		return "Already attacked this turn"
+	var reach: int = mini(Cards.ALL[p.card].range, Cards.LONGEST_RANGE)
+	var gap: Vector2i = tile - p.pos
+	if distance(p.pos, tile) > reach:
+		if reach > 1:
+			return "Out of range: it shoots %d tiles" % reach
+		if p.get("stuck", false):
+			return "Too far, and a web holds it"
+		return "Too far, and it already moved" if p.moved else "Too far: move next to it first"
+	if gap.x != 0 and gap.y != 0 and absi(gap.x) != absi(gap.y):
+		return "Only shoots in straight or diagonal lines"
+	return "An enemy piece blocks the shot"
+
+
 # --- Actions. Each returns false and changes nothing if it is not allowed. ---
 
 func mulligan() -> bool:
@@ -284,15 +365,27 @@ func play_card(hand_index: int, tile: Vector2i) -> bool:
 			events.append({"type": "merge", "tile": tile})
 			_log(side, "merged three %ss" % Cards.ALL[card].name)
 		add_piece(card, side, tile, merged)
+		events.append({"type": "place", "tile": tile, "side": side})
 		return true
 	s.discard[side].append(card)
 	var target := piece_at(tile)
-	if Cards.ALL[card].effect == "damage":
-		_damage_piece(target, Cards.ALL[card].amount)
-	else:
-		var healed := mini(Cards.ALL[card].amount, Cards.health(target.card, target.merged) - target.hp)
-		target.hp += healed
-		events.append({"type": "number", "tile": tile, "text": "+%d" % healed})
+	events.append({"type": "spell", "tile": tile, "side": side, "effect": Cards.ALL[card].effect})
+	match Cards.ALL[card].effect:
+		"damage":
+			_damage_piece(target, Cards.ALL[card].amount)
+		"heal":
+			var healed := mini(Cards.ALL[card].amount, Cards.health(target.card, target.merged) - target.hp)
+			target.hp += healed
+			events.append({"type": "number", "tile": tile, "text": "+%d" % healed})
+		"damage_all":
+			# A copy, because destroyed pieces leave the list.
+			for p in s.pieces.duplicate():
+				if p.owner != side:
+					_damage_piece(p, Cards.ALL[card].amount)
+		"web":
+			for p in s.pieces:
+				if p.owner != side:
+					p.stuck = true
 	return true
 
 
@@ -300,7 +393,7 @@ func move_piece(id: int, tile: Vector2i) -> bool:
 	var p := piece_by_id(id)
 	if p.is_empty() or tile not in move_targets(p):
 		return false
-	events.append({"type": "move", "id": id, "from": p.pos})
+	events.append({"type": "move", "id": id, "from": p.pos, "to": tile, "side": p.owner})
 	p.pos = tile
 	p.moved = true
 	_collect_energy(p)
@@ -311,24 +404,23 @@ func attack(id: int, tile: Vector2i) -> bool:
 	var p := piece_by_id(id)
 	if p.is_empty() or tile not in attack_targets(p):
 		return false
+	var outcome := attack_outcome(p, tile)
+	var power: int = outcome.damage
 	p.attacked = true
-	var power := Cards.attack(p.card, p.merged)
-	events.append({"type": "attack", "id": id, "tile": tile})
+	events.append({"type": "attack", "id": id, "from": p.pos, "tile": tile, "side": p.owner})
 	if tile == BASES[1 - p.owner]:
 		s.base_hp[1 - p.owner] = maxi(0, s.base_hp[1 - p.owner] - power)
 		events.append({"type": "number", "tile": tile, "text": "-%d" % power})
+		events.append({"type": "base_hit", "side": 1 - p.owner})
 		_log(p.owner, "hit the base with %s for %d" % [Cards.ALL[p.card].name, power])
 		if s.base_hp[1 - p.owner] == 0:
 			s.winner = p.owner
 		return true
 	var target := piece_at(tile)
 	_log(p.owner, "attacked %s with %s" % [Cards.ALL[target.card].name, Cards.ALL[p.card].name])
-	# Both hit at the same moment, so a destroyed piece still deals its damage.
-	# Only an attacker outside the target's range stays unharmed.
-	var hit_back := can_hit(target, tile, p.pos)
 	_damage_piece(target, power)
-	if hit_back:
-		_damage_piece(p, Cards.attack(target.card, target.merged))
+	if outcome.taken > 0:
+		_damage_piece(p, outcome.taken)
 	return true
 
 
@@ -336,6 +428,10 @@ func end_turn() -> bool:
 	if is_over():
 		return false
 	var side: int = s.active
+	# A web lasts for one turn of the side it was cast on.
+	for p in s.pieces:
+		if p.owner == side:
+			p.erase("stuck")
 	s.discard[side].append_array(s.hand[side])
 	s.hand[side].clear()
 	s.active = 1 - side
@@ -354,6 +450,8 @@ func add_piece(card: String, side: int, tile: Vector2i, merged := false) -> Dict
 	var p := {
 		"id": s.next_id, "card": card, "owner": side, "pos": tile, "merged": merged,
 		"hp": Cards.health(card, merged), "moved": true, "attacked": true,
+		# Only used to explain to the player why it cannot act yet.
+		"new": true,
 	}
 	s.next_id += 1
 	s.pieces.append(p)
@@ -368,8 +466,9 @@ func _start_turn() -> void:
 	for p in s.pieces:
 		if p.owner == side:
 			_collect_energy(p)
-			p.moved = false
+			p.moved = p.get("stuck", false)
 			p.attacked = false
+			p.erase("new")
 	_draw_hand(side)
 
 
@@ -398,11 +497,13 @@ func _collect_energy(p: Dictionary) -> void:
 func _damage_piece(p: Dictionary, amount: int) -> void:
 	p.hp -= amount
 	events.append({"type": "number", "tile": p.pos, "text": "-%d" % amount})
+	events.append({"type": "hit", "id": p.id})
 	if p.hp <= 0:
 		# A merged piece falls apart into its three cards again.
 		for copy in (3 if p.merged else 1):
 			s.discard[p.owner].append(p.card)
 		s.pieces.erase(p)
+		events.append({"type": "destroyed", "piece": p.duplicate()})
 
 
 func _shuffle(cards: Array) -> void:

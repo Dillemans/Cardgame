@@ -5,7 +5,11 @@ class_name Cards
 ##   "walk"     - up, down, left, right; cannot pass through pieces
 ##   "diagonal" - in a straight diagonal line; cannot pass through pieces
 ##   "leap"     - to any empty tile within reach, jumping over pieces
-## Effects: cost, effect ("damage" or "heal") and amount.
+## Effects: cost, effect and amount:
+##   "damage"     - to one enemy piece
+##   "heal"       - one of your pieces
+##   "damage_all" - to every enemy piece
+##   "web"        - enemy pieces cannot move on their next turn
 
 const ALL := {
 	"scout": {"name": "Scout", "cost": 1, "attack": 1, "health": 2, "range": 1, "move": "walk", "steps": 3},
@@ -15,8 +19,17 @@ const ALL := {
 	"guard": {"name": "Guard", "cost": 3, "attack": 1, "health": 8, "range": 1, "move": "walk", "steps": 1},
 	"knight": {"name": "Knight", "cost": 4, "attack": 4, "health": 4, "range": 1, "move": "leap", "steps": 2},
 	"giant": {"name": "Giant", "cost": 6, "attack": 6, "health": 9, "range": 1, "move": "walk", "steps": 1},
+	# The Swarm: cheap and fragile, strong once merged.
+	"rat": {"name": "Rat", "cost": 1, "attack": 2, "health": 1, "range": 1, "move": "walk", "steps": 2},
+	"wasp": {"name": "Wasp", "cost": 1, "attack": 1, "health": 1, "range": 1, "move": "diagonal", "steps": 3},
+	"spitter": {"name": "Spitter", "cost": 2, "attack": 1, "health": 2, "range": 2, "move": "walk", "steps": 2},
+	"beetle": {"name": "Beetle", "cost": 2, "attack": 1, "health": 4, "range": 1, "move": "walk", "steps": 2},
+	"queen": {"name": "Queen", "cost": 4, "attack": 4, "health": 7, "range": 1, "move": "walk", "steps": 1},
 	"strike": {"name": "Strike", "cost": 2, "effect": "damage", "amount": 3},
 	"mend": {"name": "Mend", "cost": 1, "effect": "heal", "amount": 3},
+	# Spells that hit the whole enemy side.
+	"shockwave": {"name": "Shockwave", "cost": 7, "effect": "damage_all", "amount": 3},
+	"web": {"name": "Web", "cost": 2, "effect": "web"},
 }
 
 ## No piece reaches further than this. Keep it up to date with the list above.
@@ -28,12 +41,21 @@ const MERGED_EXTRA_ATTACK := 1
 const MERGED_EXTRA_HEALTH := 2
 const MERGED_EXTRA_STEPS := 1
 
-const STARTER_DECK := [
-	"scout", "scout", "scout", "soldier", "soldier", "soldier",
-	"dancer", "dancer", "dancer", "archer", "archer", "archer",
-	"guard", "guard", "guard", "knight", "giant",
-	"strike", "strike", "mend",
-]
+## The decks that can be picked before a battle, in the order they are shown.
+const DECKS := {
+	"starter": {"name": "Starter", "about": "A bit of everything.", "cards": [
+		"scout", "scout", "scout", "soldier", "soldier", "soldier",
+		"dancer", "dancer", "dancer", "archer", "archer", "archer",
+		"guard", "guard", "guard", "knight", "giant",
+		"strike", "shockwave", "mend",
+	]},
+	"swarm": {"name": "Swarm", "about": "Many cheap, fragile pieces. Merge them to hit hard.", "cards": [
+		"rat", "rat", "rat", "rat", "wasp", "wasp", "wasp", "wasp",
+		"spitter", "spitter", "spitter", "beetle", "beetle", "beetle", "queen", "queen",
+		"strike", "strike", "mend", "web",
+	]},
+}
+const DEFAULT_DECK := "starter"
 
 
 static func is_piece(card: String) -> bool:
@@ -55,9 +77,17 @@ static func steps(card: String, merged: bool) -> int:
 static func describe(card: String, merged := false) -> String:
 	var c: Dictionary = ALL[card]
 	if c.has("effect"):
-		if c.effect == "damage":
-			return "Deal %d damage to an enemy piece." % c.amount
-		return "Heal one of your pieces by %d." % c.amount
+		var text := ""
+		match c.effect:
+			"damage":
+				text = "Deal %d damage to an enemy piece." % c.amount
+			"heal":
+				text = "Heal one of your pieces by %d." % c.amount
+			"damage_all":
+				text = "All enemies take %d damage." % c.amount
+			"web":
+				text = "Enemies cannot move next turn."
+		return text
 	var move_text: String = {"walk": "Walks", "diagonal": "Diagonal", "leap": "Leaps"}[c.move]
 	move_text += " %d" % steps(card, merged)
 	var range_text := "Range %d" % c.range + (", in a line" if c.range > 1 else "")
