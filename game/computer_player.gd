@@ -45,7 +45,7 @@ static func _place_value(b: Battle, p: Dictionary, tile: Vector2i) -> float:
 	if tile in Battle.WELLS:
 		# Staying pays next turn, stepping on it also pays now. Cheap pieces
 		# are the best ones to risk there.
-		value += 3.0 - 0.2 * Cards.ALL[p.card].cost
+		value += 3.0 - 0.2 * _worth(p)
 		if tile != p.pos and b.wells_open() and tile not in b.s.paid:
 			value += 2.0
 	var best_attack := 0.0
@@ -55,21 +55,25 @@ static func _place_value(b: Battle, p: Dictionary, tile: Vector2i) -> float:
 
 
 static func _attack_value(b: Battle, p: Dictionary, from: Vector2i, target: Vector2i) -> float:
-	var me: Dictionary = Cards.ALL[p.card]
+	var my_attack := Cards.attack(p.card, p.merged)
 	if target == Battle.BASES[1 - p.owner]:
-		return 1000.0 if me.attack >= b.s.base_hp[1 - p.owner] else me.attack * 3.0
+		return 1000.0 if my_attack >= b.s.base_hp[1 - p.owner] else my_attack * 3.0
 	var other := b.piece_at(target)
-	var them: Dictionary = Cards.ALL[other.card]
-	var value := minf(me.attack, other.hp) * 2.0
+	var their_attack := Cards.attack(other.card, other.merged)
+	var value := minf(my_attack, other.hp) * 2.0
 	if Battle.distance(target, Battle.BASES[p.owner]) <= 2:
 		value += 4.0
-	if me.attack >= other.hp:
-		value += them.cost * 3.0
-	if Battle.distance(from, target) <= them.range:
-		value -= them.attack * 1.5
-		if them.attack >= p.hp:
-			value -= me.cost * 3.0
+	if my_attack >= other.hp:
+		value += _worth(other) * 3.0
+	if b.can_hit(other, target, from):
+		value -= their_attack * 1.5
+		if their_attack >= p.hp:
+			value -= _worth(p) * 3.0
 	return value
+
+
+static func _worth(p: Dictionary) -> int:
+	return Cards.ALL[p.card].cost * (3 if p.merged else 1)
 
 
 static func _use_card(b: Battle) -> bool:
@@ -83,11 +87,13 @@ static func _use_card(b: Battle) -> bool:
 			var value := 0.0
 			if Cards.is_piece(hand[i]):
 				value = c.cost * 2.0 - 0.1 * _nearest_goal(b, tile)
+				if b.would_merge(hand[i], b.s.active):
+					value += 4.0
 			else:
 				var p := b.piece_at(tile)
 				if c.effect == "damage" and p.hp <= c.amount:
-					value = Cards.ALL[p.card].cost * 3.0
-				elif c.effect == "heal" and Cards.ALL[p.card].health - p.hp >= c.amount:
+					value = _worth(p) * 3.0
+				elif c.effect == "heal" and Cards.health(p.card, p.merged) - p.hp >= c.amount:
 					value = 3.0
 			if value > best_value:
 				best_value = value

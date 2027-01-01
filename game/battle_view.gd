@@ -24,6 +24,8 @@ Dark: done this turn.
 
 Yellow tiles (from turn 3): +1 energy right away when you step on one, and again each turn you start with a piece on it.
 
+Three of the same piece merge into a stronger one where you place the third.
+
 Destroy the red base on the right."
 
 var battle: Battle
@@ -140,6 +142,8 @@ func _after_action() -> void:
 				_float_text(e.tile, e.text, GREEN if e.text.begins_with("+") else Color.WHITE)
 			"energy":
 				_float_text(e.tile, "+1", GOLD if e.side == Battle.PLAYER else RED, 1.8, 44)
+			"merge":
+				_float_text(e.tile, "Merged!", GOLD, 1.8, 26)
 			"move":
 				var p := battle.piece_by_id(e.id)
 				_animate_slide(e.id, Vector2(e.from - p.pos) * TILE, 0.25)
@@ -207,7 +211,8 @@ func _refresh() -> void:
 	if not p.is_empty():
 		_info.text = "%s %s\n\n%s\n\nHealth now: %d" % [
 			"Your" if p.owner == Battle.PLAYER else "Enemy",
-			Cards.ALL[p.card].name, Cards.describe(p.card), p.hp]
+			Cards.ALL[p.card].name + (" (merged)" if p.merged else ""),
+			Cards.describe(p.card, p.merged), p.hp]
 		if p.owner == Battle.PLAYER and my_turn and not _can_act(p):
 			_info.text += "\n\nNothing left to do this turn."
 	queue_redraw()
@@ -305,7 +310,22 @@ func _draw_piece(p: Dictionary) -> void:
 	if p.id == _selected_piece:
 		draw_arc(center, 41, 0, TAU, 40, Color.WHITE, 4)
 	_text(c.name, center + Vector2(-42, -6), 84, 15, Color.WHITE)
-	_text("%d / %d" % [c.attack, p.hp], center + Vector2(-42, 18), 84, 20, Color.WHITE)
+	if p.merged:
+		_draw_star(center + Vector2(-28, -28), 14)
+	if _selected_card >= 0 and p.owner == Battle.PLAYER and not p.merged:
+		var card: String = battle.s.hand[Battle.PLAYER][_selected_card]
+		if p.card == card and battle.would_merge(card, Battle.PLAYER):
+			draw_arc(center, 42, 0, TAU, 40, GOLD, 5)
+	_text("%d / %d" % [Cards.attack(p.card, p.merged), p.hp], center + Vector2(-42, 18), 84, 20, Color.WHITE)
+
+
+func _draw_star(center: Vector2, radius: float) -> void:
+	var points := PackedVector2Array()
+	for i in 10:
+		points.append(center + Vector2.UP.rotated(i * TAU / 10) * (radius if i % 2 == 0 else radius * 0.45))
+	draw_colored_polygon(points, GOLD)
+	points.append(points[0])
+	draw_polyline(points, Color.BLACK, 1.5)
 
 
 func _draw_card(i: int) -> void:
@@ -322,6 +342,10 @@ func _draw_card(i: int) -> void:
 	_text(c.name, rect.position + Vector2(36, 27), rect.size.x - 42, 19, ink)
 	draw_multiline_string(_font, rect.position + Vector2(10, 62), Cards.describe(card),
 		HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20, 15, -1, ink)
+	if battle.would_merge(card, Battle.PLAYER):
+		if i != _selected_card:
+			draw_rect(rect, GOLD, false, 3)
+		_text("Merges!", rect.position + Vector2(0, 132), rect.size.x, 18, GOLD)
 
 
 func _text(text: String, at: Vector2, width: float, font_size: int, color: Color) -> void:

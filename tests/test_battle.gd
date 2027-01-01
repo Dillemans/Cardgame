@@ -14,9 +14,11 @@ func _init() -> void:
 	test_new_piece_waits_and_attack_rules()
 	test_wells_give_energy()
 	test_effects()
+	test_blocking()
+	test_merging()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 7, "only %d of 7 tests reached their end" % finished)
+	check(finished == 9, "only %d of 9 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -29,10 +31,9 @@ func check(ok: bool, what: String) -> void:
 
 
 func put(b: Battle, card: String, side: int, tile: Vector2i) -> Dictionary:
-	var p := {"id": b.s.next_id, "card": card, "owner": side, "pos": tile,
-		"hp": Cards.ALL[card].health, "moved": false, "attacked": false}
-	b.s.next_id += 1
-	b.s.pieces.append(p)
+	var p := b.add_piece(card, side, tile)
+	p.moved = false
+	p.attacked = false
 	return p
 
 
@@ -131,6 +132,52 @@ func test_effects() -> void:
 	finished += 1
 
 
+func test_blocking() -> void:
+	var b := Battle.create(1)
+	var archer := put(b, "archer", 0, Vector2i(2, 2))
+	var guard := put(b, "guard", 1, Vector2i(3, 2))
+	var behind := put(b, "archer", 1, Vector2i(4, 2))
+	check(behind.pos not in b.attack_targets(archer), "enemy piece blocks the shot")
+	check(guard.pos in b.attack_targets(archer), "the blocker itself can be hit")
+	behind.pos = Vector2i(4, 3)
+	check(behind.pos in b.attack_targets(archer), "slanted shot passes one blocker")
+	put(b, "guard", 1, Vector2i(3, 3))
+	check(behind.pos not in b.attack_targets(archer), "slanted shot is blocked by two")
+	b = Battle.create(1)
+	archer = put(b, "archer", 0, Vector2i(2, 2))
+	put(b, "guard", 0, Vector2i(3, 2))
+	var target := put(b, "archer", 1, Vector2i(4, 2))
+	b.attack(archer.id, target.pos)
+	check(target.hp == 1 and archer.hp == 3, "own guard protects the archer from shots back")
+	finished += 1
+
+
+func test_merging() -> void:
+	var b := Battle.create(1)
+	put(b, "soldier", 0, Vector2i(4, 0)).hp = 1
+	b.s.hand[0] = ["soldier", "soldier"]
+	b.s.energy[0] = 9
+	check(not b.would_merge("soldier", 0), "two copies do not merge")
+	b.play_card(0, Vector2i(0, 0))
+	check(b.s.pieces.size() == 2 and b.would_merge("soldier", 0), "third copy would merge")
+	check(not b.would_merge("soldier", 1), "the other side's pieces do not count")
+	b.play_card(0, Vector2i(1, 4))
+	check(b.s.pieces.size() == 1, "three become one")
+	var p: Dictionary = b.s.pieces[0]
+	check(p.merged and p.pos == Vector2i(1, 4) and p.hp == 8, "merged piece stands where placed, at full health")
+	check(b.move_targets(p).is_empty(), "merged piece waits a turn")
+	p.hp = 3
+	p.attacked = false
+	var guard := put(b, "guard", 1, Vector2i(2, 4))
+	b.attack(p.id, guard.pos)
+	check(guard.hp == 4, "merged piece hits twice as hard")
+	p.hp = 1
+	p.attacked = false
+	b.attack(p.id, guard.pos)
+	check(b.s.discard[0].count("soldier") == 3, "destroyed merged piece returns three cards")
+	finished += 1
+
+
 func test_bad_save_is_ignored() -> void:
 	SaveGame.clear()
 	check(SaveGame.restore() == null, "no save, nothing to continue")
@@ -161,7 +208,8 @@ func test_full_battles() -> void:
 			for side in 2:
 				var count: int = b.s.draw[side].size() + b.s.hand[side].size() + b.s.discard[side].size()
 				for p in b.s.pieces:
-					count += 1 if p.owner == side else 0
+					if p.owner == side:
+						count += 3 if p.merged else 1
 				check(count == Cards.STARTER_DECK.size(), "cards lost or duplicated (seed %d)" % i)
 				check(b.s.energy[side] >= 0, "negative energy")
 		check(b.is_over(), "battle never ends (seed %d)" % i)

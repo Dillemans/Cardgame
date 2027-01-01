@@ -19,10 +19,16 @@ const ALL := {
 	"mend": {"name": "Mend", "cost": 1, "effect": "heal", "amount": 3},
 }
 
+## Three copies on the board merge into one piece with these bonuses.
+const MERGED_ATTACK_TIMES := 2
+const MERGED_HEALTH_TIMES := 2
+const MERGED_EXTRA_STEPS := 1
+
 const STARTER_DECK := [
 	"scout", "scout", "scout", "soldier", "soldier", "soldier",
-	"dancer", "dancer", "archer", "archer", "guard", "guard",
-	"knight", "giant", "strike", "strike", "mend",
+	"dancer", "dancer", "dancer", "archer", "archer", "archer",
+	"guard", "guard", "guard", "knight", "giant",
+	"strike", "strike", "mend",
 ]
 
 
@@ -30,15 +36,25 @@ static func is_piece(card: String) -> bool:
 	return not ALL[card].has("effect")
 
 
-static func describe(card: String) -> String:
+static func attack(card: String, merged: bool) -> int:
+	return ALL[card].attack * (MERGED_ATTACK_TIMES if merged else 1)
+
+
+static func health(card: String, merged: bool) -> int:
+	return ALL[card].health * (MERGED_HEALTH_TIMES if merged else 1)
+
+
+static func steps(card: String, merged: bool) -> int:
+	return ALL[card].steps + (MERGED_EXTRA_STEPS if merged else 0)
+
+
+static func describe(card: String, merged := false) -> String:
 	var c: Dictionary = ALL[card]
 	if c.has("effect"):
 		if c.effect == "damage":
 			return "Deal %d damage to an enemy piece." % c.amount
 		return "Heal one of your pieces by %d." % c.amount
-	var move_text: String = {
-		"walk": "Walks %d" % c.steps,
-		"diagonal": "Diagonal %d" % c.steps,
-		"leap": "Leaps %d" % c.steps,
-	}[c.move]
-	return "Attack %d  Health %d\n%s\nRange %d" % [c.attack, c.health, move_text, c.range]
+	var move_text: String = {"walk": "Walks", "diagonal": "Diagonal", "leap": "Leaps"}[c.move]
+	move_text += " %d" % steps(card, merged)
+	return "Attack %d  Health %d\n%s\nRange %d" % [
+		attack(card, merged), health(card, merged), move_text, c.range]

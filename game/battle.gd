@@ -14,14 +14,14 @@ const START_ENERGY := 2
 const MAX_ENERGY := 8
 const HAND_SIZE := 5
 ## Going first is a big advantage, so the enemy gets extra energy early on.
-## In 300 battles of computer against computer the first side won 278 without
-## this, and 137 with it.
+## In 300 battles of computer against computer the first side won 256 without
+## this, and 158 with it.
 const SECOND_SIDE_BONUS := 2
 const SECOND_SIDE_BONUS_TURNS := 2
 const PLAYER := 0
 const ENEMY := 1
 const NOBODY := -1
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 var s := {}
 ## What just happened, for the screen to animate. Not saved.
@@ -109,6 +109,34 @@ func next_turn_energy() -> int:
 	return mini(START_ENERGY + s.turn, MAX_ENERGY) + next_turn_tile_energy()
 
 
+## Unmerged copies of this card that the side has on the board.
+func copies_on_board(card: String, side: int) -> Array:
+	return s.pieces.filter(func(p): return p.card == card and p.owner == side and not p.merged)
+
+
+## Would placing this card complete a set of three?
+func would_merge(card: String, side: int) -> bool:
+	return Cards.is_piece(card) and copies_on_board(card, side).size() >= 2
+
+
+## Can this piece hit `target` from `from`? Its own side never blocks a shot,
+## the other side does. A shot between two tiles is blocked only if both are.
+func can_hit(p: Dictionary, from: Vector2i, target: Vector2i) -> bool:
+	var tiles := distance(from, target)
+	if tiles > Cards.ALL[p.card].range:
+		return false
+	for nudge in [0.01, -0.01]:
+		var clear := true
+		for i in range(1, tiles):
+			var point := Vector2(from) + Vector2(target - from) * i / tiles
+			var blocker := piece_at(Vector2i((point + Vector2(nudge, nudge)).round()))
+			if not blocker.is_empty() and blocker.owner != p.owner:
+				clear = false
+		if clear:
+			return true
+	return false
+
+
 func energy_income(side: int) -> int:
 	var bonus := SECOND_SIDE_BONUS if side == ENEMY and s.turn <= SECOND_SIDE_BONUS_TURNS else 0
 	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + bonus
@@ -130,7 +158,7 @@ func card_targets(card: String) -> Array[Vector2i]:
 		if Cards.ALL[card].effect == "damage":
 			if p.owner != side:
 				result.append(p.pos)
-		elif p.owner == side and p.hp < Cards.ALL[p.card].health:
+		elif p.owner == side and p.hp < Cards.health(p.card, p.merged):
 			result.append(p.pos)
 	return result
 
@@ -139,11 +167,11 @@ func move_targets(p: Dictionary) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if is_over() or p.owner != s.active or p.moved or p.attacked:
 		return result
-	var c: Dictionary = Cards.ALL[p.card]
-	match c.move:
+	var steps := Cards.steps(p.card, p.merged)
+	match Cards.ALL[p.card].move:
 		"walk":
 			var frontier: Array[Vector2i] = [p.pos]
-			for step in c.steps:
+			for step in steps:
 				var next: Array[Vector2i] = []
 				for from in frontier:
 					for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -154,7 +182,7 @@ func move_targets(p: Dictionary) -> Array[Vector2i]:
 				frontier = next
 		"diagonal":
 			for dir in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
-				for step in range(1, c.steps + 1):
+				for step in range(1, steps + 1):
 					var to: Vector2i = p.pos + dir * step
 					if not is_empty(to):
 						break
@@ -163,7 +191,7 @@ func move_targets(p: Dictionary) -> Array[Vector2i]:
 			for x in COLUMNS:
 				for y in ROWS:
 					var to := Vector2i(x, y)
-					if is_empty(to) and distance(p.pos, to) <= c.steps:
+					if is_empty(to) and distance(p.pos, to) <= steps:
 						result.append(to)
 	return result
 
@@ -175,11 +203,10 @@ func attack_targets(p: Dictionary, from: Vector2i = Vector2i(-1, -1)) -> Array[V
 		return result
 	if from.x < 0:
 		from = p.pos
-	var reach: int = Cards.ALL[p.card].range
 	for other in s.pieces:
-		if other.owner != p.owner and distance(from, other.pos) <= reach:
+		if other.owner != p.owner and can_hit(p, from, other.pos):
 			result.append(other.pos)
-	if distance(from, BASES[1 - p.owner]) <= reach:
+	if can_hit(p, from, BASES[1 - p.owner]):
 		result.append(BASES[1 - p.owner])
 	return result
 
@@ -197,19 +224,20 @@ func play_card(hand_index: int, tile: Vector2i) -> bool:
 	s.hand[side].remove_at(hand_index)
 	_log(side, "played %s" % Cards.ALL[card].name)
 	if Cards.is_piece(card):
-		# "moved" and "attacked" start true: a new piece acts from the next turn.
-		s.pieces.append({
-			"id": s.next_id, "card": card, "owner": side, "pos": tile,
-			"hp": Cards.ALL[card].health, "moved": true, "attacked": true,
-		})
-		s.next_id += 1
+		var merged := would_merge(card, side)
+		if merged:
+			for copy in copies_on_board(card, side):
+				s.pieces.erase(copy)
+			events.append({"type": "merge", "tile": tile})
+			_log(side, "merged three %ss" % Cards.ALL[card].name)
+		add_piece(card, side, tile, merged)
 		return true
 	s.discard[side].append(card)
 	var target := piece_at(tile)
 	if Cards.ALL[card].effect == "damage":
 		_damage_piece(target, Cards.ALL[card].amount)
 	else:
-		var healed := mini(Cards.ALL[card].amount, Cards.ALL[target.card].health - target.hp)
+		var healed := mini(Cards.ALL[card].amount, Cards.health(target.card, target.merged) - target.hp)
 		target.hp += healed
 		events.append({"type": "number", "tile": tile, "text": "+%d" % healed})
 	return true
@@ -231,7 +259,7 @@ func attack(id: int, tile: Vector2i) -> bool:
 	if p.is_empty() or tile not in attack_targets(p):
 		return false
 	p.attacked = true
-	var power: int = Cards.ALL[p.card].attack
+	var power := Cards.attack(p.card, p.merged)
 	events.append({"type": "attack", "id": id, "tile": tile})
 	if tile == BASES[1 - p.owner]:
 		s.base_hp[1 - p.owner] = maxi(0, s.base_hp[1 - p.owner] - power)
@@ -244,10 +272,10 @@ func attack(id: int, tile: Vector2i) -> bool:
 	_log(p.owner, "attacked %s with %s" % [Cards.ALL[target.card].name, Cards.ALL[p.card].name])
 	# Both hit at the same moment, so a destroyed piece still deals its damage.
 	# Only an attacker outside the target's range stays unharmed.
-	var hit_back: bool = distance(p.pos, tile) <= Cards.ALL[target.card].range
+	var hit_back := can_hit(target, tile, p.pos)
 	_damage_piece(target, power)
 	if hit_back:
-		_damage_piece(p, Cards.ALL[target.card].attack)
+		_damage_piece(p, Cards.attack(target.card, target.merged))
 	return true
 
 
@@ -267,6 +295,17 @@ func end_turn() -> bool:
 
 
 # --- Internal ---
+
+func add_piece(card: String, side: int, tile: Vector2i, merged := false) -> Dictionary:
+	# "moved" and "attacked" start true: a new piece acts from the next turn.
+	var p := {
+		"id": s.next_id, "card": card, "owner": side, "pos": tile, "merged": merged,
+		"hp": Cards.health(card, merged), "moved": true, "attacked": true,
+	}
+	s.next_id += 1
+	s.pieces.append(p)
+	return p
+
 
 func _start_turn() -> void:
 	var side: int = s.active
@@ -302,7 +341,9 @@ func _damage_piece(p: Dictionary, amount: int) -> void:
 	p.hp -= amount
 	events.append({"type": "number", "tile": p.pos, "text": "-%d" % amount})
 	if p.hp <= 0:
-		s.discard[p.owner].append(p.card)
+		# A merged piece falls apart into its three cards again.
+		for copy in (3 if p.merged else 1):
+			s.discard[p.owner].append(p.card)
 		s.pieces.erase(p)
 
 
