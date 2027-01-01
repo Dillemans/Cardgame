@@ -56,7 +56,7 @@ Goal: a friend can play it five times without any explanation.
 - On turn 1, before playing anything, you can draw a new hand once. The opponent then gets 1 extra energy on its next turn. The computer may do the same, and does so if it cannot afford any piece.
 - Pieces are placed in the two columns on your own side and can act from the next turn.
 - Each turn a piece can move once and then attack once. Attacking ends its turn.
-- When pieces fight, both deal their damage at the same moment, even if one or both are destroyed. Only a ranged piece attacking from a distance its target cannot reach avoids being hit. Later, abilities may change this.
+- When neighbouring pieces fight, both deal their damage at the same moment, even if one or both are destroyed. A piece that is shot from a distance does not hit back, and a ranged piece never hits back at another ranged piece. Later, abilities may change this.
 - Resource tiles open on turn 3. From then on a tile gives 1 energy right away when a piece steps on it, and 1 again at the start of each turn a piece is still there. Nobody owns a tile, and each tile pays at most once per turn. This rewards daring moves with cheap pieces.
 - Ranged pieces shoot only in straight or diagonal lines. They shoot over their own side's pieces, but enemy pieces block the shot.
 - When you place the third copy of a piece while two are on the board, they merge into one piece where the third was placed, so strength cannot jump forward. It is stronger than the three together: their combined attack plus 1, combined health plus 2, 1 extra step, and full health, and can act from the next turn. When destroyed, all three cards go to the discard pile. Merged pieces do not merge again.
