@@ -15,6 +15,12 @@ const ALL := {
 	"guard": {"name": "Guard", "cost": 3, "attack": 1, "health": 8, "range": 1, "move": "walk", "steps": 1},
 	"knight": {"name": "Knight", "cost": 4, "attack": 4, "health": 4, "range": 1, "move": "leap", "steps": 2},
 	"giant": {"name": "Giant", "cost": 6, "attack": 6, "health": 9, "range": 1, "move": "walk", "steps": 1},
+	# The Swarm: cheap and fragile, strong once merged.
+	"rat": {"name": "Rat", "cost": 1, "attack": 2, "health": 1, "range": 1, "move": "walk", "steps": 2},
+	"wasp": {"name": "Wasp", "cost": 1, "attack": 1, "health": 1, "range": 1, "move": "diagonal", "steps": 3},
+	"spitter": {"name": "Spitter", "cost": 2, "attack": 1, "health": 2, "range": 2, "move": "walk", "steps": 2},
+	"beetle": {"name": "Beetle", "cost": 2, "attack": 1, "health": 4, "range": 1, "move": "walk", "steps": 2},
+	"queen": {"name": "Queen", "cost": 4, "attack": 3, "health": 7, "range": 1, "move": "walk", "steps": 1},
 	"strike": {"name": "Strike", "cost": 2, "effect": "damage", "amount": 3},
 	"mend": {"name": "Mend", "cost": 1, "effect": "heal", "amount": 3},
 }
@@ -35,6 +41,11 @@ const DECKS := {
 		"dancer", "dancer", "dancer", "archer", "archer", "archer",
 		"guard", "guard", "guard", "knight", "giant",
 		"strike", "strike", "mend",
+	]},
+	"swarm": {"name": "Swarm", "about": "Many cheap, fragile pieces. Merge them to hit hard.", "cards": [
+		"rat", "rat", "rat", "rat", "wasp", "wasp", "wasp", "wasp",
+		"spitter", "spitter", "spitter", "beetle", "beetle", "beetle", "queen", "queen",
+		"strike", "strike", "mend", "mend",
 	]},
 }
 const DEFAULT_DECK := "starter"
