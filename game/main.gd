@@ -22,6 +22,11 @@ func show_menu() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 
+	var version := Label.new()
+	version.text = "Version %s" % ProjectSettings.get_setting("application/config/version")
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(version)
+
 	var saved := SaveGame.restore()
 	if saved != null:
 		_add_button(box, "Continue battle", func(): show_battle(saved))

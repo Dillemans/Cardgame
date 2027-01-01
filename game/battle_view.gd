@@ -18,7 +18,11 @@ const HELP := "How to play
 Click a card, then a green tile.
 Click a piece, then a green tile to move or a red tile to attack.
 
-Yellow tiles are resources. From turn 3, stand on one to capture it: +1 energy each turn.
+Green ring: can still move.
+Red dot: can attack now.
+Dark: done this turn.
+
+Yellow tiles: step on one from turn 3 to capture it. You get +1 energy at the start of each of your turns, even after you leave, until the enemy steps on it.
 
 Destroy the red base on the right."
 
@@ -40,8 +44,9 @@ var _log_label: Label
 func _ready() -> void:
 	_info = _add_label(Rect2(20, 66, 280, 300))
 	_log_label = _add_label(Rect2(980, 66, 285, 390))
-	_end_button = _add_button("End turn", Rect2(1090, 590, 170, 64), _on_end_turn)
-	_add_button("Menu", Rect2(20, 14, 90, 38), func(): menu_requested.emit())
+	_end_button = _add_button("End turn", Rect2(980, 566, 280, 104), _on_end_turn)
+	_end_button.add_theme_font_size_override("font_size", 32)
+	_add_button("Menu", Rect2(20, 10, 130, 46), func(): menu_requested.emit())
 	_after_action()
 	if battle.s.active == Battle.ENEMY:
 		_run_enemy_turn()
@@ -132,7 +137,11 @@ func _after_action() -> void:
 			"log":
 				_log_lines.append(e.text)
 			"number":
-				_float_text(e.tile, e.text)
+				_float_text(e.tile, e.text, GREEN if e.text.begins_with("+") else Color.WHITE)
+			"energy":
+				_float_text(e.tile, "+1", GOLD if battle.s.wells[e.tile] == Battle.PLAYER else RED, 1.8, 44)
+			"captured":
+				_float_text(e.tile, "Captured!", GOLD, 1.8, 20, 50)
 			"move":
 				var p := battle.piece_by_id(e.id)
 				_animate_slide(e.id, Vector2(e.from - p.pos) * TILE, 0.25)
@@ -152,19 +161,21 @@ func _animate_slide(id: int, from: Vector2, seconds: float) -> void:
 		queue_redraw(), from, Vector2.ZERO, seconds)
 
 
-func _float_text(tile: Vector2i, text: String) -> void:
+func _float_text(tile: Vector2i, text: String, color: Color, seconds := 0.9, font_size := 30, lower := 20) -> void:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 30)
-	label.add_theme_color_override("font_color", GREEN if text.begins_with("+") else Color.WHITE)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 8)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.position = _tile_rect(tile).position + Vector2(28, 20)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.size.x = TILE + 34
+	label.position = _tile_rect(tile).position + Vector2(-20, lower)
 	add_child(label)
 	var tween := create_tween()
-	tween.tween_property(label, "position:y", label.position.y - 45, 0.9)
-	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.9)
+	tween.tween_property(label, "position:y", label.position.y - 45, seconds)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, seconds).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_callback(label.queue_free)
 
 
@@ -188,6 +199,8 @@ func _refresh() -> void:
 	var my_turn: bool = battle.s.active == Battle.PLAYER
 	_end_button.disabled = not my_turn or battle.is_over()
 	_end_button.text = "End turn" if my_turn else "Enemy turn..."
+	# Green when there is nothing useful left to do.
+	_end_button.modulate = GREEN if my_turn and not _anything_left() else Color.WHITE
 	_log_label.text = "\n".join(_log_lines)
 	_info.text = HELP
 	var p := battle.piece_at(_hover)
@@ -200,6 +213,16 @@ func _refresh() -> void:
 		if p.owner == Battle.PLAYER and my_turn and not _can_act(p):
 			_info.text += "\n\nNothing left to do this turn."
 	queue_redraw()
+
+
+func _anything_left() -> bool:
+	for card in battle.s.hand[Battle.PLAYER]:
+		if not battle.card_targets(card).is_empty():
+			return true
+	for p in battle.s.pieces:
+		if _can_act(p):
+			return true
+	return false
 
 
 func _can_act(p: Dictionary) -> bool:
@@ -258,10 +281,14 @@ func _draw() -> void:
 
 	var s := battle.s
 	_text("Turn %d" % s.turn, Vector2(BOARD.x, 42), TILE * Battle.COLUMNS, 24, Color.WHITE)
-	_text("Energy", Vector2(20, 600), 120, 20, GOLD)
+	_text("Energy", Vector2(20, 590), 120, 20, GOLD)
 	# During the enemy turn this shows what the player has left, which is unused.
-	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 652), 120, 48, GOLD)
-	_text("Deck %d   Discard %d" % [s.draw[0].size(), s.discard[0].size()], Vector2(1075, 690), 200, 16, Color.GRAY)
+	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 640), 120, 48, GOLD)
+	var tiles: int = s.wells.values().count(Battle.PLAYER)
+	_text("Next turn: %d" % battle.next_turn_energy(), Vector2(10, 672), 140, 17, Color.WHITE)
+	if tiles > 0:
+		_text("(%d from tiles)" % tiles, Vector2(10, 694), 140, 15, GOLD)
+	_text("Deck %d   Discard %d" % [s.draw[0].size(), s.discard[0].size()], Vector2(980, 698), 280, 16, Color.GRAY)
 
 
 func _draw_piece(p: Dictionary) -> void:
@@ -271,6 +298,11 @@ func _draw_piece(p: Dictionary) -> void:
 	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER and not _can_act(p):
 		color = color.darkened(0.45)
 	draw_circle(center, 38, color)
+	if not battle.move_targets(p).is_empty() and p.owner == Battle.PLAYER:
+		draw_arc(center, 37, 0, TAU, 40, GREEN, 5)
+	if not battle.attack_targets(p).is_empty() and p.owner == Battle.PLAYER:
+		draw_circle(center + Vector2(28, -28), 11, Color.WHITE)
+		draw_circle(center + Vector2(28, -28), 9, Color(0.9, 0.1, 0.1))
 	if p.id == _selected_piece:
 		draw_arc(center, 41, 0, TAU, 40, Color.WHITE, 4)
 	_text(c.name, center + Vector2(-42, -6), 84, 15, Color.WHITE)

@@ -98,6 +98,11 @@ static func distance(a: Vector2i, b: Vector2i) -> int:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 
+## Energy the player gets next turn, if no resource tile changes hands.
+func next_turn_energy() -> int:
+	return mini(START_ENERGY + s.turn, MAX_ENERGY) + s.wells.values().count(PLAYER)
+
+
 func energy_income(side: int) -> int:
 	var bonus := SECOND_SIDE_BONUS if side == ENEMY and s.turn <= SECOND_SIDE_BONUS_TURNS else 0
 	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + s.wells.values().count(side) + bonus
@@ -262,6 +267,9 @@ func end_turn() -> bool:
 func _start_turn() -> void:
 	var side: int = s.active
 	s.energy[side] = energy_income(side)
+	for well in s.wells:
+		if s.wells[well] == side:
+			events.append({"type": "energy", "tile": well})
 	for p in s.pieces:
 		if p.owner == side:
 			p.moved = false
@@ -279,6 +287,7 @@ func _start_turn() -> void:
 func _capture_well(p: Dictionary) -> void:
 	if wells_open() and s.wells.get(p.pos, p.owner) != p.owner:
 		s.wells[p.pos] = p.owner
+		events.append({"type": "captured", "tile": p.pos})
 		_log(p.owner, "captured a resource tile")
 
 

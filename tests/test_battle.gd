@@ -97,6 +97,7 @@ func test_wells_give_energy() -> void:
 	b.end_turn()
 	check(b.s.wells[Vector2i(3, 0)] == 0, "waiting piece captures the tile when it opens")
 	check(b.s.energy[0] == 5, "captured tile adds 1 energy")
+	check(b.next_turn_energy() == 6, "next turn's energy is predicted")
 	b.move_piece(scout.id, Vector2i(2, 0))
 	check(b.s.wells[Vector2i(3, 0)] == 0, "tile stays yours after leaving")
 	b.end_turn()
