@@ -17,9 +17,10 @@ func _init() -> void:
 	test_blocking()
 	test_merging()
 	test_mulligan()
+	test_screens_load()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 10, "only %d of 10 tests reached their end" % finished)
+	check(finished == 11, "only %d of 11 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -207,6 +208,13 @@ func test_mulligan() -> void:
 	old.erase("mulligan_used")
 	old.erase("extra_energy")
 	check(Battle.from_data(old).end_turn(), "battles saved by version 8 still work")
+	finished += 1
+
+
+func test_screens_load() -> void:
+	for path in ["res://game/main.gd", "res://game/battle_view.gd"]:
+		var script: GDScript = load(path)
+		check(script != null and script.can_instantiate(), "%s has an error" % path)
 	finished += 1
 
 

@@ -30,6 +30,8 @@ var seconds_per_enemy_action := 0.6
 
 var _selected_card := -1
 var _selected_piece := -1
+## Last tapped piece of either side. Touch screens have no hovering.
+var _inspected_piece := -1
 var _hover := Vector2i(-1, -1)
 ## While a piece slides, its distance from its real tile, by piece id.
 var _slide := {}
@@ -43,6 +45,7 @@ var _log_label: Label
 
 func _ready() -> void:
 	_info = _add_label(Rect2(20, 66, 280, 300))
+	_info.text = HELP
 	_log_label = _add_label(Rect2(980, 66, 285, 390))
 	_end_button = _add_button("End turn", Rect2(980, 566, 280, 104), _on_end_turn)
 	_end_button.add_theme_font_size_override("font_size", 32)
@@ -70,6 +73,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _click(at: Vector2) -> void:
+	_inspected_piece = battle.piece_at(_tile_at(at)).get("id", -1)
+	_refresh()
 	if battle.is_over() or battle.s.active != Battle.PLAYER:
 		return
 	for i in battle.s.hand[Battle.PLAYER].size():
@@ -212,18 +217,19 @@ func _refresh() -> void:
 	_end_button.modulate = GREEN if my_turn and not _anything_left() else Color.WHITE
 	_log_label.text = "\n".join(_log_lines)
 	_mulligan_button.visible = my_turn and battle.can_mulligan()
-	_info.text = HELP
-	var p := battle.piece_at(_hover)
-	if p.is_empty() and _selected_piece >= 0:
-		p = battle.piece_by_id(_selected_piece)
-	if not p.is_empty():
-		_info.text = "%s %s\n\n%s\n\nHealth now: %d" % [
-			"Your" if p.owner == Battle.PLAYER else "Enemy",
-			Cards.ALL[p.card].name + (" (merged)" if p.merged else ""),
-			Cards.describe(p.card, p.merged), p.hp]
-		if p.owner == Battle.PLAYER and my_turn and not _can_act(p):
-			_info.text += "\n\nNothing left to do this turn."
+	# The piece details take the place of the help text.
+	_info.visible = _shown_piece().is_empty()
 	queue_redraw()
+
+
+## The piece whose details are shown: under the mouse, selected, or last tapped.
+func _shown_piece() -> Dictionary:
+	var p := battle.piece_at(_hover)
+	if p.is_empty():
+		p = battle.piece_by_id(_selected_piece)
+	if p.is_empty():
+		p = battle.piece_by_id(_inspected_piece)
+	return p
 
 
 func _anything_left() -> bool:
@@ -290,6 +296,8 @@ func _draw() -> void:
 
 	for p in battle.s.pieces:
 		_draw_piece(p)
+	if not _shown_piece().is_empty():
+		_draw_details(_shown_piece())
 	for i in battle.s.hand[Battle.PLAYER].size():
 		_draw_card(i)
 
@@ -329,6 +337,44 @@ func _draw_piece(p: Dictionary) -> void:
 	_text("%d / %d" % [Cards.attack(p.card, p.merged), p.hp], center + Vector2(-42, 18), 84, 20, Color.WHITE)
 
 
+func _draw_details(p: Dictionary) -> void:
+	var c: Dictionary = Cards.ALL[p.card]
+	var max_health := Cards.health(p.card, p.merged)
+	var color := _side_color(p.owner)
+	var panel := Rect2(14, 66, 288, 400)
+	draw_rect(panel, Color(0.16, 0.18, 0.23))
+	draw_rect(panel, color, false, 3)
+	var left := panel.position.x + 18
+	var width := panel.size.x - 36
+	_text_left(c.name, Vector2(left, 106), 30, Color.WHITE)
+	_text_left(("Your" if p.owner == Battle.PLAYER else "Enemy") + (" merged piece" if p.merged else " piece"),
+		Vector2(left, 132), 17, color)
+	if p.merged:
+		_draw_star(Vector2(panel.end.x - 32, 98), 17)
+
+	_text_left("Health", Vector2(left, 172), 18, Color.LIGHT_GRAY)
+	var bar := Rect2(left, 182, width, 34)
+	draw_rect(bar, Color(0.08, 0.09, 0.11))
+	draw_rect(Rect2(bar.position, Vector2(width * p.hp / max_health, bar.size.y)), Color(0.25, 0.60, 0.32))
+	_text("%d / %d" % [p.hp, max_health], Vector2(left, 207), width, 23, Color.WHITE)
+
+	var rows := [
+		["Attack", str(Cards.attack(p.card, p.merged))],
+		["Movement", "%d %s" % [Cards.steps(p.card, p.merged),
+			{"walk": "walking", "diagonal": "diagonal", "leap": "leaping"}[c.move]]],
+		["Range", "1" if c.range == 1 else "%d in a line" % c.range],
+	]
+	for i in rows.size():
+		_text_left(rows[i][0], Vector2(left, 256 + i * 36), 18, Color.LIGHT_GRAY)
+		_text_left(rows[i][1], Vector2(left + 110, 256 + i * 36), 20, Color.WHITE)
+
+	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER:
+		var can_move := not battle.move_targets(p).is_empty()
+		var can_attack := not battle.attack_targets(p).is_empty()
+		_text_left("Can move" if can_move else "Cannot move now", Vector2(left, 388), 18, GREEN if can_move else Color.GRAY)
+		_text_left("Can attack" if can_attack else "Nothing to attack now", Vector2(left, 416), 18, RED if can_attack else Color.GRAY)
+
+
 func _draw_star(center: Vector2, radius: float) -> void:
 	var points := PackedVector2Array()
 	for i in 10:
@@ -342,12 +388,12 @@ func _draw_card(i: int) -> void:
 	var card: String = battle.s.hand[Battle.PLAYER][i]
 	var c: Dictionary = Cards.ALL[card]
 	var rect := _card_rect(i)
-	var affordable: bool = c.cost <= battle.s.energy[Battle.PLAYER] and battle.s.active == Battle.PLAYER
-	draw_rect(rect, Color(0.27, 0.31, 0.40) if affordable else Color(0.18, 0.19, 0.22))
+	var usable: bool = battle.s.active == Battle.PLAYER and not battle.card_targets(card).is_empty()
+	draw_rect(rect, Color(0.27, 0.31, 0.40) if usable else Color(0.18, 0.19, 0.22))
 	if i == _selected_card:
 		draw_rect(rect, Color.WHITE, false, 4)
-	var ink := Color.WHITE if affordable else Color.GRAY
-	draw_circle(rect.position + Vector2(20, 20), 15, GOLD if affordable else Color.GRAY)
+	var ink := Color.WHITE if usable else Color.GRAY
+	draw_circle(rect.position + Vector2(20, 20), 15, GOLD if usable else Color.GRAY)
 	_text(str(c.cost), rect.position + Vector2(5, 27), 30, 20, Color.BLACK)
 	_text(c.name, rect.position + Vector2(36, 27), rect.size.x - 42, 19, ink)
 	draw_multiline_string(_font, rect.position + Vector2(10, 62), Cards.describe(card),
@@ -360,6 +406,10 @@ func _draw_card(i: int) -> void:
 
 func _text(text: String, at: Vector2, width: float, font_size: int, color: Color) -> void:
 	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
+
+
+func _text_left(text: String, at: Vector2, font_size: int, color: Color) -> void:
+	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func _side_color(side: int) -> Color:
