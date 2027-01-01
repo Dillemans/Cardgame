@@ -19,9 +19,10 @@ const ALL := {
 	"mend": {"name": "Mend", "cost": 1, "effect": "heal", "amount": 3},
 }
 
-## Three copies on the board merge into one piece with these bonuses.
-const MERGED_ATTACK_TIMES := 2
-const MERGED_HEALTH_TIMES := 2
+## Three copies on the board merge into one piece that is stronger than the
+## three were together: their added-up attack and health plus these bonuses.
+const MERGED_EXTRA_ATTACK := 1
+const MERGED_EXTRA_HEALTH := 2
 const MERGED_EXTRA_STEPS := 1
 
 const STARTER_DECK := [
@@ -37,11 +38,11 @@ static func is_piece(card: String) -> bool:
 
 
 static func attack(card: String, merged: bool) -> int:
-	return ALL[card].attack * (MERGED_ATTACK_TIMES if merged else 1)
+	return ALL[card].attack * 3 + MERGED_EXTRA_ATTACK if merged else ALL[card].attack
 
 
 static func health(card: String, merged: bool) -> int:
-	return ALL[card].health * (MERGED_HEALTH_TIMES if merged else 1)
+	return ALL[card].health * 3 + MERGED_EXTRA_HEALTH if merged else ALL[card].health
 
 
 static func steps(card: String, merged: bool) -> int:

@@ -153,6 +153,10 @@ func test_blocking() -> void:
 
 
 func test_merging() -> void:
+	for card in Cards.ALL:
+		if Cards.is_piece(card):
+			check(Cards.attack(card, true) > 3 * Cards.attack(card, false)
+				and Cards.health(card, true) > 3 * Cards.health(card, false), "merged %s beats three" % card)
 	var b := Battle.create(1)
 	put(b, "soldier", 0, Vector2i(4, 0)).hp = 1
 	b.s.hand[0] = ["soldier", "soldier"]
@@ -164,13 +168,13 @@ func test_merging() -> void:
 	b.play_card(0, Vector2i(1, 4))
 	check(b.s.pieces.size() == 1, "three become one")
 	var p: Dictionary = b.s.pieces[0]
-	check(p.merged and p.pos == Vector2i(1, 4) and p.hp == 8, "merged piece stands where placed, at full health")
+	check(p.merged and p.pos == Vector2i(1, 4) and p.hp == 14, "merged piece stands where placed, at full health")
 	check(b.move_targets(p).is_empty(), "merged piece waits a turn")
 	p.hp = 3
 	p.attacked = false
 	var guard := put(b, "guard", 1, Vector2i(2, 4))
 	b.attack(p.id, guard.pos)
-	check(guard.hp == 4, "merged piece hits twice as hard")
+	check(guard.hp == 1, "merged piece hits harder than three")
 	p.hp = 1
 	p.attacked = false
 	b.attack(p.id, guard.pos)

@@ -73,7 +73,7 @@ static func _attack_value(b: Battle, p: Dictionary, from: Vector2i, target: Vect
 
 
 static func _worth(p: Dictionary) -> int:
-	return Cards.ALL[p.card].cost * (3 if p.merged else 1)
+	return Cards.ALL[p.card].cost * (4 if p.merged else 1)
 
 
 static func _use_card(b: Battle) -> bool:

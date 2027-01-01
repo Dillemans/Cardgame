@@ -14,8 +14,8 @@ const START_ENERGY := 2
 const MAX_ENERGY := 8
 const HAND_SIZE := 5
 ## Going first is a big advantage, so the enemy gets extra energy early on.
-## In 300 battles of computer against computer the first side won 256 without
-## this, and 158 with it.
+## In 300 battles of computer against computer the first side won 261 without
+## this, and 154 with it.
 const SECOND_SIDE_BONUS := 2
 const SECOND_SIDE_BONUS_TURNS := 2
 const PLAYER := 0
