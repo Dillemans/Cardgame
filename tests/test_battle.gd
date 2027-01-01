@@ -20,9 +20,10 @@ func _init() -> void:
 	test_screens_load()
 	test_difficulty()
 	test_clean_kills()
+	test_preview_and_reasons()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 13, "only %d of 13 tests reached their end" % finished)
+	check(finished == 14, "only %d of 14 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -38,7 +39,36 @@ func put(b: Battle, card: String, side: int, tile: Vector2i) -> Dictionary:
 	var p := b.add_piece(card, side, tile)
 	p.moved = false
 	p.attacked = false
+	p.erase("new")
 	return p
+
+
+func test_preview_and_reasons() -> void:
+	var b := Battle.create(1)
+	var soldier := put(b, "soldier", 0, Vector2i(2, 2))
+	var dancer := put(b, "dancer", 1, Vector2i(3, 2))
+	var outcome := b.attack_outcome(soldier, dancer.pos)
+	check(outcome == {"damage": 2, "kills": true, "taken": 3, "dies": false}, "melee preview")
+	check(b.attack(soldier.id, dancer.pos), "soldier attacks")
+	check(soldier.hp == 1 and b.piece_by_id(dancer.id).is_empty(), "the attack matches its preview")
+	check(b.events.any(func(e): return e.type == "destroyed" and e.piece.id == dancer.id), "reports the loss")
+	check(b.why_no_attack(soldier, Vector2i(6, 2)) == "Already attacked this turn", "attacked already")
+
+	var archer := put(b, "archer", 0, Vector2i(1, 0))
+	check("shoots 2" in b.why_no_attack(archer, Vector2i(5, 0)), "archer out of range")
+	check("straight" in b.why_no_attack(archer, Vector2i(3, 1)), "archer needs a line")
+	put(b, "guard", 1, Vector2i(2, 0))
+	check("blocks" in b.why_no_attack(archer, Vector2i(3, 0)), "archer blocked")
+
+	b.s.energy[0] = 2
+	check(b.why_no_card("giant") == "Needs 6 energy, you have 2", "too expensive")
+	check(b.why_no_card("scout") == "", "usable card needs no reason")
+	var fresh := b.add_piece("scout", 0, Vector2i(0, 0))
+	check(b.why_idle(fresh) == Battle.WAITING, "new piece waits")
+	b.end_turn()
+	b.end_turn()
+	check(b.why_idle(fresh) == "", "next turn it can act")
+	finished += 1
 
 
 func test_energy_grows() -> void:
