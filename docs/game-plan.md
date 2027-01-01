@@ -16,7 +16,7 @@ Build a deck, place its pieces on a small board, and outsmart a computer opponen
 - Win by destroying the enemy base. After a loss you can simply go again.
 - Three copies of a piece merge into a stronger one **during a battle only**. Every battle starts fresh.
 - Everything is saved after each action, so you can quit mid-battle and continue exactly there.
-- Placeholder graphics and simple animations for now.
+- Graphics are a first drawn style, inspired by Faeria: storybook islands in a teal sea, with a character for every card. Animations are simple for now.
 
 ## First complete version
 
@@ -47,6 +47,13 @@ Goal: a friend can play it five times without any explanation.
 - One battle with board, cards, computer opponent and saving
 - Merging during battle (more ranks are possible later)
 - Mulligan, and piece details when tapped
+
+## How the graphics help you read the game
+
+- Your land is green and the enemy's is autumn red. You place pieces on your own land.
+- Gold always means energy: the gems on cards, your energy and the wells (the resource tiles).
+- Crossed swords are attack, a heart is health. The heart turns red when a piece is hurt.
+- Arrows on a card show how the piece moves: straight, diagonal or leaping. A bow means it shoots.
 
 ## First version of the rules (all open to change)
 

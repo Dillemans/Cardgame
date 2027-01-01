@@ -6,29 +6,33 @@ signal menu_requested
 signal again_requested
 
 const TILE := 92.0
-const BOARD := Vector2(318, 66)
-const CARD := Vector2(150, 142)
-const HAND_Y := 566.0
-const BLUE := Color(0.30, 0.56, 0.92)
-const RED := Color(0.88, 0.36, 0.34)
-const GOLD := Color(0.95, 0.78, 0.30)
-const GREEN := Color(0.45, 0.85, 0.50)
-const ORANGE := Color(0.80, 0.45, 0.10)
-const HEALTHY := Color(0.16, 0.52, 0.28)
-const HURT := Color(0.70, 0.12, 0.14)
+const BOARD := Vector2(318, 56)
+const CARD := Vector2(152, 174)
+const HAND_Y := 538.0
+const SIDE_PANEL := Rect2(14, 62, 288, 458)
+const BLUE := Look.BLUE
+const RED := Look.RED
+const GOLD := Look.GOLD
+const GREEN := Look.GREEN
+const HURT := Look.HURT
+const MOVE_ICONS := {"walk": "icons/walk", "diagonal": "icons/diagonal", "leap": "icons/leap"}
+const MOVE_WORDS := {"walk": "walking", "diagonal": "diagonal", "leap": "leaping"}
 ## What the board says where the enemy cast a spell.
 const SPELL_WORDS := {"damage": "HIT", "heal": "HEAL", "damage_all": "HIT ALL", "web": "WEB"}
-const HELP := "Goal: destroy the red base.
-
-Tap a card or piece, then a green tile to place or move, or a red tile to attack.
-
-Orange: attack. Green: health.
-Green ring: can move.
-Red dot: can attack (on a tile: from there).
-Zz: wait a turn.
-
-Yellow tiles (turn 3+): energy.
-Three alike merge."
+## The picture guide that shows while no piece or card is picked.
+const GUIDE := [
+	["icons/attack", "Attack"],
+	["icons/health", "Health"],
+	["ring", "Green ring: can move"],
+	["icons/can_attack", "Can attack from here"],
+	["icons/wait", "New: ready next turn"],
+	["icons/star", "Three alike merge"],
+	["icons/walk", "Walks straight"],
+	["icons/diagonal", "Moves diagonally"],
+	["icons/leap", "Leaps over pieces"],
+	["icons/range", "Shoots in a line"],
+	["icons/energy", "Stand on a well: energy"],
+]
 
 var battle: Battle
 var seconds_per_enemy_action := 0.6
@@ -54,23 +58,27 @@ var _banner: Label
 var _log_lines: Array[String] = []
 ## The background task in which the enemy is thinking, or -1.
 var _thinking := -1
-var _font := ThemeDB.fallback_font
+var _font := Look.FONT
 var _end_button: Button
 var _mulligan_button: Button
-var _info: Label
 var _log_label: Label
 
 
 func _ready() -> void:
-	_info = _add_label(Rect2(20, 66, 280, 300))
-	_info.text = HELP
-	_log_label = _add_label(Rect2(980, 66, 285, 390))
-	_end_button = _add_button("End turn", Rect2(980, 566, 280, 104), _on_end_turn)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var sea := Look.sea()
+	sea.show_behind_parent = true
+	add_child(sea)
+	sea.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_log_label = _add_label(Rect2(992, 102, 264, 340))
+	_log_label.add_theme_font_size_override("font_size", 16)
+	_log_label.clip_text = true
+	_end_button = _add_button("End turn", Rect2(984, 560, 280, 110), _on_end_turn)
 	_end_button.add_theme_font_size_override("font_size", 32)
 	_mulligan_button = _add_button("New hand (once)\nEnemy gets +%d energy" % Battle.MULLIGAN_ENERGY,
-		Rect2(980, 466, 280, 84), _on_mulligan)
+		Rect2(984, 462, 280, 84), _on_mulligan)
 	_mulligan_button.add_theme_font_size_override("font_size", 22)
-	_add_button("Menu", Rect2(20, 10, 130, 46), func(): menu_requested.emit())
+	_add_button("Menu", Rect2(14, 8, 130, 46), func(): menu_requested.emit())
 	_after_action()
 	if battle.s.active == Battle.ENEMY:
 		_run_enemy_turn()
@@ -228,7 +236,7 @@ func _after_action() -> void:
 				if not p.is_empty():
 					_animate_slide(e.id, Vector2(e.tile - p.pos).normalized() * TILE * 0.4, 0.2)
 	battle.events.clear()
-	_log_lines = _log_lines.slice(-13)
+	_log_lines = _log_lines.slice(-12)
 	_refresh()
 
 
@@ -264,12 +272,7 @@ func _add_bubble(text: String, font_size: int, border: Color) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", font_size)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.07, 0.08, 0.10, 0.95)
-	box.border_color = border
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(8)
-	box.set_content_margin_all(8)
+	var box: StyleBoxFlat = Look.box(Look.PANEL, border, 3).duplicate()
 	box.content_margin_left = 16
 	box.content_margin_right = 16
 	label.add_theme_stylebox_override("normal", box)
@@ -313,7 +316,7 @@ func _float_text(tile: Vector2i, text: String, color: Color, seconds := 0.9, fon
 
 func _show_result() -> void:
 	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.7)
+	shade.color = Color(0.03, 0.08, 0.16, 0.8)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var label := Label.new()
@@ -332,12 +335,14 @@ func _refresh() -> void:
 	var my_turn: bool = battle.s.active == Battle.PLAYER
 	_end_button.disabled = not my_turn or battle.is_over()
 	_end_button.text = "End turn" if my_turn else "Enemy turn..."
-	# Green when there is nothing useful left to do.
-	_end_button.modulate = GREEN if my_turn and not _anything_left() else Color.WHITE
+	# Bright green when there is nothing useful left to do.
+	var done := my_turn and not _anything_left()
+	_end_button.add_theme_stylebox_override("normal",
+		Look.box(Color("3f9b46") if done else Color("b5622a"), GREEN if done else GOLD, 4, 18))
+	_end_button.add_theme_stylebox_override("hover",
+		Look.box(Color("4cb454") if done else Color("cf7433"), Look.PAPER, 4, 18))
 	_log_label.text = "\n".join(_log_lines)
 	_mulligan_button.visible = my_turn and battle.can_mulligan()
-	# The piece details take the place of the help text.
-	_info.visible = _shown_piece().is_empty()
 	queue_redraw()
 
 
@@ -384,37 +389,12 @@ func _draw() -> void:
 			moves = battle.move_targets(p)
 			attacks = battle.attack_targets(p)
 
-	for x in Battle.COLUMNS:
-		for y in Battle.ROWS:
-			var tile := Vector2i(x, y)
-			var rect := _tile_rect(tile)
-			draw_rect(rect, Color(0.20, 0.22, 0.27))
-			if tile in Battle.WELLS:
-				if battle.wells_open():
-					# Dimmed once it has paid out this turn.
-					var strength := 0.4 if tile in battle.s.paid else 1.0
-					draw_rect(rect, Color(GOLD, 0.35 * strength))
-					draw_rect(rect.grow(-3), Color(GOLD, strength), false, 5)
-					_text("+1", rect.position + Vector2(0, 54), TILE - 6, 22, Color(GOLD, strength))
-				else:
-					draw_rect(rect.grow(-2), Color(GOLD, 0.5), false, 2)
-					_text("Opens", rect.position + Vector2(0, 38), TILE - 6, 16, GOLD)
-					_text("turn %d" % Battle.WELLS_OPEN_TURN, rect.position + Vector2(0, 60), TILE - 6, 16, GOLD)
-			if tile in moves:
-				draw_rect(rect, Color(GREEN, 0.35))
-			if tile in attacks:
-				draw_rect(rect, Color(RED, 0.55))
-
+	draw_texture_rect(Look.picture("board/shallows"), Rect2(BOARD - Vector2(21, 15), Vector2(680, 498)), false)
+	for y in Battle.ROWS:
+		for x in Battle.COLUMNS:
+			_draw_tile(Vector2i(x, y), moves, attacks)
 	for side in 2:
-		var rect := _tile_rect(Battle.BASES[side])
-		draw_rect(rect.grow(-6), _side_color(side))
-		_text("BASE", rect.position + Vector2(0, 34), rect.size.x, 16, Color.WHITE)
-		_text(str(battle.s.base_hp[side]), rect.position + Vector2(0, 66), rect.size.x, 30, Color.WHITE)
-		if Battle.BASES[side] in attacks:
-			draw_rect(rect, Color.WHITE, false, 4)
-		if _base_flash[side] > 0:
-			draw_rect(rect.grow(-6), Color(1, 1, 1, _base_flash[side] * 0.7))
-			draw_rect(rect.grow(8 * (1 - _base_flash[side])), Color(GOLD, _base_flash[side]), false, 6)
+		_draw_base(side, Battle.BASES[side] in attacks)
 
 	for p in battle.s.pieces:
 		_draw_piece(p)
@@ -424,85 +404,141 @@ func _draw() -> void:
 	if _selected_piece >= 0 and battle.s.active == Battle.PLAYER:
 		_draw_attack_spots(battle.piece_by_id(_selected_piece), moves)
 	_draw_previews(attacks)
-	if not _shown_piece().is_empty():
-		_draw_details(_shown_piece())
+	_draw_side_panel()
+	_draw_bars()
 	for i in battle.s.hand[Battle.PLAYER].size():
 		_draw_card(i)
 
+
+## Turn, decks and energy.
+func _draw_bars() -> void:
 	var s := battle.s
-	_text("Turn %d  -  %s" % [s.turn, Battle.DIFFICULTY_NAMES[s.difficulty]], Vector2(BOARD.x, 42), TILE * Battle.COLUMNS, 24, Color.WHITE)
-	_text("Energy", Vector2(20, 590), 120, 20, GOLD)
+	draw_style_box(Look.box(Look.PANEL), Rect2(BOARD.x - 3, 8, TILE * Battle.COLUMNS, 38))
+	_text("Turn %d  -  %s" % [s.turn, Battle.DIFFICULTY_NAMES[s.difficulty]],
+		Vector2(BOARD.x + 200, 35), 238, 22, Look.PAPER)
+	_text("You: %s" % Cards.DECKS[s.decks[Battle.PLAYER]].name, Vector2(BOARD.x, 34), 200, 19, BLUE)
+	_text("Enemy: %s" % Cards.DECKS[s.decks[Battle.ENEMY]].name, Vector2(BOARD.x + 438, 34), 200, 19, RED)
+
+	draw_style_box(Look.box(Look.PANEL), Rect2(14, HAND_Y, 128, CARD.y))
+	_picture("icons/energy", Vector2(78, HAND_Y + 58), 104)
 	# During the enemy turn this shows what the player has left, which is unused.
-	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 640), 120, 48, GOLD)
-	_text("Your deck: %s" % Cards.DECKS[s.decks[Battle.PLAYER]].name, Vector2(BOARD.x, 546), TILE * 3, 16, BLUE)
-	_text("Enemy deck: %s" % Cards.DECKS[s.decks[Battle.ENEMY]].name, Vector2(BOARD.x + TILE * 4, 546), TILE * 3, 16, RED)
+	_outlined(str(s.energy[Battle.PLAYER]), Vector2(78, HAND_Y + 60), 46)
+	_text("Energy", Vector2(14, HAND_Y + 128), 128, 20, GOLD)
 	var tiles := battle.next_turn_tile_energy()
-	_text("Next turn: %d" % battle.next_turn_energy(), Vector2(10, 672), 140, 17, Color.WHITE)
+	_text("Next turn: %d" % battle.next_turn_energy(), Vector2(14, HAND_Y + 148), 128, 16, Look.PAPER)
 	if tiles > 0:
-		_text("(%d from tiles)" % tiles, Vector2(10, 694), 140, 15, GOLD)
-	_text("Deck %d   Discard %d" % [s.draw[0].size(), s.discard[0].size()], Vector2(980, 698), 280, 16, Color.GRAY)
+		_text("(%d from wells)" % tiles, Vector2(14, HAND_Y + 166), 128, 14, GOLD)
+	draw_style_box(Look.box(Look.PANEL), Rect2(978, 62, 288, 388))
+	_text_left("What happened", Vector2(992, 92), 20, GOLD)
+	_text("Deck %d   Discard %d" % [s.draw[0].size(), s.discard[0].size()], Vector2(984, 700), 280, 17, Look.PAPER)
+
+
+## The land shows whose side it is: you place pieces on the green tiles, the
+## enemy on the red ones.
+func _draw_tile(tile: Vector2i, moves: Array[Vector2i], attacks: Array[Vector2i]) -> void:
+	var rect := _tile_rect(tile)
+	var land := "forest" if tile.x < 2 else ("ember" if tile.x >= Battle.COLUMNS - 2 else "meadow")
+	var drawn := Rect2(rect.position - Vector2(3, 3), Vector2(92, 100))
+	draw_texture_rect(Look.picture("board/%s_%s" % [land, "a" if (tile.x + tile.y) % 2 == 0 else "b"]), drawn, false)
+	if tile in Battle.WELLS:
+		var empty := battle.piece_at(tile).is_empty()
+		if not battle.wells_open():
+			draw_texture_rect(Look.picture("board/well_closed"), drawn, false)
+			if empty:
+				_text("Turn", rect.position + Vector2(0, 40), rect.size.x, 16, Look.PAPER)
+				_text(str(Battle.WELLS_OPEN_TURN), rect.position + Vector2(0, 59), rect.size.x, 20, Look.PAPER)
+		else:
+			# Dimmed once it has paid out this turn.
+			var tint := Color(0.66, 0.66, 0.74) if tile in battle.s.paid else Color.WHITE
+			draw_texture_rect(Look.picture("board/well_open"), drawn, false, tint)
+			if empty:
+				_outlined("+1", rect.position + Vector2(43, 42), 24)
+			else:
+				# A piece covers the well, so its glow moves to the edge.
+				draw_style_box(Look.box(Color.TRANSPARENT, GOLD * tint, 5), rect.grow(1))
+	if tile in moves:
+		draw_style_box(Look.box(Color(0.72, 1.0, 0.45, 0.50), Color(0.93, 1.0, 0.72), 4), rect.grow(-1))
+	if tile in attacks:
+		draw_style_box(Look.box(Color(0.85, 0.05, 0.12, 0.62), Color(1.0, 0.85, 0.80), 4), rect.grow(-1))
+
+
+func _draw_base(side: int, attackable: bool) -> void:
+	var rect := _tile_rect(Battle.BASES[side])
+	var flash: float = _base_flash[side]
+	var at := rect.get_center() + Vector2(sin(flash * 30) * 5 * flash, 0)
+	var castle := Rect2(at - Vector2(50, 65), Vector2(100, 109))
+	var tint := Color.WHITE.lerp(Color(1.0, 0.45, 0.4), flash)
+	draw_texture_rect(Look.picture("board/base_blue" if side == Battle.PLAYER else "board/base_red"), castle, false, tint)
+	_picture("icons/health", at + Vector2(0, 21), 50)
+	_outlined(str(battle.s.base_hp[side]), at + Vector2(0, 18), 24)
+	if attackable:
+		draw_style_box(Look.box(Color.TRANSPARENT, Color.WHITE, 4), rect.grow(1))
+	if flash > 0:
+		draw_style_box(Look.box(Color.TRANSPARENT, GOLD, 5), rect.grow(8 * (1 - flash)))
 
 
 func _draw_piece(p: Dictionary) -> void:
 	var center: Vector2 = _tile_rect(p.pos).get_center() + _slide.get(p.id, Vector2.ZERO)
 	var flash: float = _flash.get(p.id, 0.0)
 	center.x += sin(flash * 30) * 6 * flash
-	var c: Dictionary = Cards.ALL[p.card]
-	var color := _side_color(p.owner)
-	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER and not _can_act(p):
-		color = color.darkened(0.45)
-	draw_circle(center, 38, color)
-	if not battle.move_targets(p).is_empty() and p.owner == Battle.PLAYER:
-		draw_arc(center, 37, 0, TAU, 40, GREEN, 5)
-	if not battle.attack_targets(p).is_empty() and p.owner == Battle.PLAYER:
-		draw_circle(center + Vector2(28, -28), 11, Color.WHITE)
-		draw_circle(center + Vector2(28, -28), 9, Color(0.9, 0.1, 0.1))
+	var mine: bool = p.owner == Battle.PLAYER
+	var tint := Color.WHITE
+	if mine and battle.s.active == Battle.PLAYER and not _can_act(p):
+		tint = Color(0.62, 0.62, 0.70)
+	Look.draw_figure(self, p.card, p.owner, center, 92, tint)
+	if mine and not battle.move_targets(p).is_empty():
+		_draw_ring(center, 37, GREEN)
 	if p.id == _selected_piece:
-		draw_arc(center, 41, 0, TAU, 40, Color.WHITE, 4)
-	# Stuck in a web: a few threads across the piece.
+		_draw_ring(center, 41, Color.WHITE)
+	# Stuck in a web: threads across the piece.
 	if p.get("stuck", false):
-		for i in 3:
-			var spoke := Vector2.RIGHT.rotated(i * PI / 3) * 40
-			draw_line(center - spoke, center + spoke, Color(1, 1, 1, 0.45), 2)
-		draw_arc(center, 24, 0, TAU, 24, Color(1, 1, 1, 0.45), 2)
-	_text(c.name, center + Vector2(-42, 0), 84, 15, Color.WHITE)
+		_picture("cards/web", center + Vector2(0, -4), 74, Color(1, 1, 1, 0.55))
+	if mine and not battle.attack_targets(p).is_empty():
+		_picture("icons/can_attack", center + Vector2(30, -30), 30)
 	if p.merged:
-		_draw_star(center + Vector2(-28, -28), 14)
-	if p.get("new", false) and p.owner == Battle.PLAYER:
-		_text("Zz", center + Vector2(12, -22), 32, 18, Color.WHITE)
-	if _selected_card >= 0 and p.owner == Battle.PLAYER and not p.merged:
+		_picture("icons/star", center + Vector2(-29, -29), 32)
+	if p.get("new", false) and mine:
+		_picture("icons/wait", center + Vector2(30, -30), 28)
+	if _selected_card >= 0 and mine and not p.merged:
 		var card: String = battle.s.hand[Battle.PLAYER][_selected_card]
 		if p.card == card and battle.would_merge(card, Battle.PLAYER):
-			draw_arc(center, 42, 0, TAU, 40, GOLD, 5)
+			_draw_ring(center, 41, GOLD)
 	var max_health := Cards.health(p.card, p.merged)
 	if p.hp < max_health:
-		var bar := Rect2(center + Vector2(-24, 5), Vector2(48, 6))
-		draw_rect(bar.grow(1), Color.BLACK)
+		var bar := Rect2(center + Vector2(-24, 4), Vector2(48, 6))
+		draw_rect(bar.grow(2), Look.INK)
 		draw_rect(bar, HURT)
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.hp / max_health, bar.size.y)), GREEN)
-	_draw_stat(center + Vector2(-23, 25), Cards.attack(p.card, p.merged), ORANGE)
-	_draw_stat(center + Vector2(23, 25), p.hp, HEALTHY if p.hp == max_health else HURT)
+	_draw_stat("icons/attack", center + Vector2(-25, 25), Cards.attack(p.card, p.merged), 42)
+	_draw_stat("icons/health" if p.hp == max_health else "icons/health_hurt", center + Vector2(25, 26), p.hp, 36)
 	if flash > 0:
-		draw_circle(center, 38, Color(1, 1, 1, flash * 0.75))
+		draw_circle(center, 39, Color(1, 1, 1, flash * 0.75))
 
 
-func _draw_stat(center: Vector2, value: int, color: Color) -> void:
-	draw_circle(center, 15, Color.BLACK)
-	draw_circle(center, 13, color)
-	_text(str(value), center + Vector2(-15, 7), 30, 19, Color.WHITE)
+## A bright ring with a dark edge, so that it shows on every kind of land.
+func _draw_ring(center: Vector2, radius: float, color: Color) -> void:
+	draw_arc(center, radius, 0, TAU, 48, Look.INK, 8, true)
+	draw_arc(center, radius, 0, TAU, 48, color, 5, true)
+
+
+## A number on its icon: crossed swords for attack, a heart for health.
+func _draw_stat(icon: String, center: Vector2, value: int, size: float, tint := Color.WHITE) -> void:
+	_picture(icon, center, size, tint)
+	_outlined(str(value), center - Vector2(0, 1), int(size * 0.5) if "attack" in icon else int(size * 0.58), tint)
 
 
 ## A destroyed piece shrinks and fades, crossed out.
 func _draw_ghost(ghost: Dictionary) -> void:
 	var center: Vector2 = _tile_rect(ghost.piece.pos).get_center()
 	var left: float = ghost.left
-	draw_circle(center, 38 * (0.4 + 0.6 * left), Color(_side_color(ghost.piece.owner), left))
+	Look.draw_figure(self, ghost.piece.card, ghost.piece.owner, center, 92 * (0.4 + 0.6 * left), Color(1, 1, 1, left))
 	_draw_cross(center, 26, Color(1, 1, 1, left))
 
 
 func _draw_cross(center: Vector2, radius: float, color: Color) -> void:
-	for corner in [Vector2(radius, radius), Vector2(radius, -radius)]:
-		draw_line(center - corner, center + corner, color, 7)
+	for pass_color in [[Color(Look.INK, color.a), 13], [color, 7]]:
+		for corner in [Vector2(radius, radius), Vector2(radius, -radius)]:
+			draw_line(center - corner, center + corner, pass_color[0], pass_color[1], true)
 
 
 ## Arrows for where the enemy moved and what it attacked, a ring around what it
@@ -512,14 +548,14 @@ func _draw_trail() -> void:
 		match e.type:
 			"move":
 				var from: Vector2 = _tile_rect(e.from).get_center()
-				draw_arc(from, 30, 0, TAU, 32, Color(RED, 0.8), 3)
-				_draw_arrow(from, _tile_rect(e.to).get_center(), 30, Color(RED, 0.8), 6)
+				draw_arc(from, 30, 0, TAU, 32, Color(HURT, 0.9), 4, true)
+				_draw_arrow(from, _tile_rect(e.to).get_center(), 30, HURT, 7)
 			"attack":
 				_draw_arrow(_tile_rect(e.from).get_center(), _tile_rect(e.tile).get_center(), 22,
 					Color(1.0, 0.75, 0.2), 10)
 			"place", "spell":
 				var rect := _tile_rect(e.tile).grow(2)
-				draw_rect(rect, Color(GOLD, 0.9), false, 4)
+				draw_style_box(Look.box(Color.TRANSPARENT, GOLD, 4), rect)
 				var word: String = "NEW" if e.type == "place" else SPELL_WORDS[e.effect]
 				_draw_pill(Vector2(rect.get_center().x, rect.position.y + 4), word, Color(0.45, 0.32, 0.02), 15)
 			"lost":
@@ -533,7 +569,11 @@ func _draw_arrow(from: Vector2, to: Vector2, gap: float, color: Color, width: fl
 	var tip := to - direction * gap
 	var base := tip - direction * width * 2.2
 	var side := direction.orthogonal() * width * 1.5
-	draw_line(start, base, color, width)
+	# First slightly larger in a dark colour, as an outline.
+	draw_line(start - direction * 2, base, Look.INK, width + 6, true)
+	draw_colored_polygon(PackedVector2Array([tip + direction * 6, base - direction * 3 + side * 1.4,
+		base - direction * 3 - side * 1.4]), Look.INK)
+	draw_line(start, base, color, width, true)
 	draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), color)
 
 
@@ -541,9 +581,7 @@ func _draw_arrow(from: Vector2, to: Vector2, gap: float, color: Color, width: fl
 func _draw_attack_spots(p: Dictionary, moves: Array[Vector2i]) -> void:
 	for tile in moves:
 		if not battle.attack_targets(p, tile).is_empty():
-			var at := _tile_rect(tile).position + Vector2(71, 15)
-			draw_circle(at, 11, Color.WHITE)
-			draw_circle(at, 9, Color(0.9, 0.1, 0.1))
+			_picture("icons/can_attack", _tile_rect(tile).position + Vector2(70, 16), 28)
 
 
 ## On every red tile, what would happen: the damage done, and the damage taken.
@@ -572,58 +610,74 @@ func _draw_previews(attacks: Array[Vector2i]) -> void:
 func _draw_pill(center: Vector2, text: String, color: Color, font_size: int) -> void:
 	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 14
 	var rect := Rect2(center - Vector2(width, font_size + 5) / 2, Vector2(width, font_size + 5))
-	draw_rect(rect, color)
-	draw_rect(rect, Color.WHITE, false, 2)
+	draw_style_box(Look.box(color, Color.WHITE, 2, 8), rect)
 	_text(text, Vector2(rect.position.x, center.y + font_size * 0.36), width, font_size, Color.WHITE)
 
 
-func _draw_details(p: Dictionary) -> void:
-	var c: Dictionary = Cards.ALL[p.card]
-	var max_health := Cards.health(p.card, p.merged)
-	var color := _side_color(p.owner)
-	var panel := Rect2(14, 66, 288, 400)
-	draw_rect(panel, Color(0.16, 0.18, 0.23))
-	draw_rect(panel, color, false, 3)
-	var left := panel.position.x + 18
-	var width := panel.size.x - 36
-	_text_left(c.name, Vector2(left, 106), 30, Color.WHITE)
-	_text_left(("Your" if p.owner == Battle.PLAYER else "Enemy") + (" merged piece" if p.merged else " piece"),
-		Vector2(left, 132), 17, color)
+## Left of the board: the picked piece or card, or else the picture guide.
+func _draw_side_panel() -> void:
+	var p := _shown_piece()
+	var card := ""
+	if _selected_card >= 0 and battle.piece_at(_hover).is_empty():
+		card = battle.s.hand[Battle.PLAYER][_selected_card]
+		p = {}
+	elif not p.is_empty():
+		card = p.card
+	var left := SIDE_PANEL.position.x + 18
+	var width := SIDE_PANEL.size.x - 36
+	if card == "":
+		draw_style_box(Look.box(Look.PANEL), SIDE_PANEL)
+		_text_left("Destroy the red castle!", Vector2(left, 94), 22, RED)
+		for i in GUIDE.size():
+			var at := Vector2(left + 15, 122 + i * 36)
+			if GUIDE[i][0] == "ring":
+				_draw_ring(at, 11, GREEN)
+			else:
+				_picture(GUIDE[i][0], at, 30)
+			_text_left(GUIDE[i][1], at + Vector2(28, 6), 18, Look.PAPER)
+		return
+
+	var c: Dictionary = Cards.ALL[card]
+	var color := GOLD if p.is_empty() else _side_color(p.owner)
+	draw_style_box(Look.box(Look.PANEL, color, 3), SIDE_PANEL)
+	_text_left(c.name, Vector2(left, 100), 30, Look.PAPER)
+	var art := Rect2(left, 138, width, 112)
+	draw_texture_rect(Look.backdrop(card), art, false)
+	_picture("cards/" + card, art.get_center(), 108, Color.WHITE, not p.is_empty() and p.owner == Battle.ENEMY)
+	draw_style_box(Look.box(Color.TRANSPARENT, color, 3, 4), art.grow(2))
+	if p.is_empty():
+		_text_left("Card, costs %d energy" % c.cost, Vector2(left, 126), 17, color)
+		if c.has("effect"):
+			draw_multiline_string(_font, Vector2(left, 290), Cards.describe(card),
+				HORIZONTAL_ALIGNMENT_LEFT, width, 21, -1, Look.PAPER)
+			return
+		p = {"card": card, "merged": false, "hp": c.health, "owner": Battle.NOBODY}
+	else:
+		_text_left(("Your" if p.owner == Battle.PLAYER else "Enemy") + (" merged piece" if p.merged else " piece"),
+			Vector2(left, 126), 17, color)
 	if p.merged:
-		_draw_star(Vector2(panel.end.x - 32, 98), 17)
+		_picture("icons/star", Vector2(SIDE_PANEL.end.x - 30, 94), 38)
 
-	_text_left("Health", Vector2(left, 172), 18, Color.LIGHT_GRAY)
-	var bar := Rect2(left, 182, width, 34)
-	draw_rect(bar, Color(0.08, 0.09, 0.11))
-	draw_rect(Rect2(bar.position, Vector2(width * p.hp / max_health, bar.size.y)), Color(0.25, 0.60, 0.32))
-	_text("%d / %d" % [p.hp, max_health], Vector2(left, 207), width, 23, Color.WHITE)
-
+	var max_health := Cards.health(card, p.merged)
 	var rows := [
-		["Attack", str(Cards.attack(p.card, p.merged))],
-		["Movement", "%d %s" % [Cards.steps(p.card, p.merged),
-			{"walk": "walking", "diagonal": "diagonal", "leap": "leaping"}[c.move]]],
-		["Range", "1" if c.range == 1 else "%d in a line" % c.range],
+		["icons/health" if p.hp == max_health else "icons/health_hurt", "Health", "%d / %d" % [p.hp, max_health]],
+		["icons/attack", "Attack", str(Cards.attack(card, p.merged))],
+		[MOVE_ICONS[c.move], "Moves", "%d %s" % [Cards.steps(card, p.merged), MOVE_WORDS[c.move]]],
+		["icons/range", "Range", "1 (next to it)" if c.range == 1 else "%d in a line" % c.range],
 	]
 	for i in rows.size():
-		_text_left(rows[i][0], Vector2(left, 256 + i * 36), 18, Color.LIGHT_GRAY)
-		_text_left(rows[i][1], Vector2(left + 110, 256 + i * 36), 20, Color.WHITE)
+		var at := Vector2(left + 15, 280 + i * 40)
+		_picture(rows[i][0], at, 34)
+		_text_left(rows[i][1], at + Vector2(30, 7), 18, Look.MUTED)
+		_text_left(rows[i][2], at + Vector2(102, 8), 21, Look.PAPER)
 
 	if p.get("stuck", false):
-		_text_left("Stuck in a web", Vector2(left, 444), 18, Color.WHITE)
+		_text_left("Stuck in a web", Vector2(left + 130, 448), 16, Look.PAPER)
 	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER:
 		var can_move := not battle.move_targets(p).is_empty()
 		var can_attack := not battle.attack_targets(p).is_empty()
-		_text_left("Can move" if can_move else "Cannot move now", Vector2(left, 388), 18, GREEN if can_move else Color.GRAY)
-		_text_left("Can attack" if can_attack else "Nothing to attack now", Vector2(left, 416), 18, RED if can_attack else Color.GRAY)
-
-
-func _draw_star(center: Vector2, radius: float) -> void:
-	var points := PackedVector2Array()
-	for i in 10:
-		points.append(center + Vector2.UP.rotated(i * TAU / 10) * (radius if i % 2 == 0 else radius * 0.45))
-	draw_colored_polygon(points, GOLD)
-	points.append(points[0])
-	draw_polyline(points, Color.BLACK, 1.5)
+		_text_left("Can move" if can_move else "Cannot move now", Vector2(left, 472), 19, GREEN if can_move else Look.MUTED)
+		_text_left("Can attack" if can_attack else "Nothing to attack now", Vector2(left, 500), 19, RED if can_attack else Look.MUTED)
 
 
 func _draw_card(i: int) -> void:
@@ -631,19 +685,59 @@ func _draw_card(i: int) -> void:
 	var c: Dictionary = Cards.ALL[card]
 	var rect := _card_rect(i)
 	var usable: bool = battle.s.active == Battle.PLAYER and not battle.card_targets(card).is_empty()
-	draw_rect(rect, Color(0.27, 0.31, 0.40) if usable else Color(0.18, 0.19, 0.22))
+	var merges := battle.would_merge(card, Battle.PLAYER)
+	var tint := Color.WHITE if usable else Color(0.55, 0.57, 0.64)
+	var border := Look.TRIM * tint
 	if i == _selected_card:
-		draw_rect(rect, Color.WHITE, false, 4)
-	var ink := Color.WHITE if usable else Color.GRAY
-	draw_circle(rect.position + Vector2(20, 20), 15, GOLD if usable else Color.GRAY)
-	_text(str(c.cost), rect.position + Vector2(5, 27), 30, 20, Color.BLACK)
-	_text(c.name, rect.position + Vector2(36, 27), rect.size.x - 42, 19, ink)
-	draw_multiline_string(_font, rect.position + Vector2(10, 62), Cards.describe(card),
-		HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20, 15, -1, ink)
-	if battle.would_merge(card, Battle.PLAYER):
-		if i != _selected_card:
-			draw_rect(rect, GOLD, false, 3)
-		_text("Merges!", rect.position + Vector2(0, 132), rect.size.x, 18, GOLD)
+		border = Color.WHITE
+	elif merges:
+		border = GOLD
+	draw_style_box(Look.box(Color("f3e3bf") * tint, border, 5 if i == _selected_card or merges else 4, 14), rect)
+	var art := Rect2(rect.position + Vector2(8, 8), Vector2(rect.size.x - 16, 84))
+	draw_texture_rect(Look.backdrop(card), art, false, tint)
+	_picture("cards/" + card, art.get_center() + Vector2(8, 1), 82, tint)
+	draw_rect(art, Look.INK * tint, false, 2)
+
+	# The name on a ribbon.
+	var ribbon := Rect2(rect.position + Vector2(5, 88), Vector2(rect.size.x - 10, 27))
+	draw_style_box(Look.box(Color("1f4f78") * tint, border, 2, 7), ribbon)
+	_text(c.name, ribbon.position + Vector2(0, 20), ribbon.size.x, 19, Look.PAPER if usable else Look.MUTED)
+
+	if Cards.is_piece(card):
+		var y := rect.position.y + 142
+		_draw_stat("icons/attack", Vector2(rect.position.x + 29, y), c.attack, 50, tint)
+		_draw_stat("icons/health", Vector2(rect.end.x - 29, y + 1), c.health, 43, tint)
+		var middle := rect.get_center().x
+		var lower := 0 if c.range == 1 else 13
+		_picture(MOVE_ICONS[c.move], Vector2(middle - 10, y - lower), 26, tint)
+		_text_left(str(c.steps), Vector2(middle + 6, y - lower + 8), 22, Look.INK)
+		if c.range > 1:
+			_picture("icons/range", Vector2(middle - 10, y + lower + 2), 26, tint)
+			_text_left(str(c.range), Vector2(middle + 6, y + lower + 10), 22, Look.INK)
+	else:
+		draw_multiline_string(_font, rect.position + Vector2(10, 136), Cards.describe(card),
+			HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 20, 16, -1, Look.INK)
+
+	_picture("icons/energy" if c.cost <= battle.s.energy[Battle.PLAYER] else "icons/energy_off",
+		rect.position + Vector2(22, 22), 50)
+	_outlined(str(c.cost), rect.position + Vector2(22, 23), 25)
+	if merges:
+		_draw_pill(rect.position + Vector2(103, 12), "Merges!", Color(0.62, 0.38, 0.02), 17)
+
+
+## A picture centred on a point.
+func _picture(name: String, center: Vector2, size: float, tint := Color.WHITE, mirrored := false) -> void:
+	var rect := Rect2(center - Vector2(size, size) / 2, Vector2(size, size))
+	if mirrored:
+		rect.size.x = -size
+	draw_texture_rect(Look.picture(name), rect, false, tint)
+
+
+## White text with a dark edge, centred on a point. Readable on any picture.
+func _outlined(text: String, center: Vector2, font_size: int, tint := Color.WHITE) -> void:
+	var at := Vector2(center.x - 50, center.y + font_size * 0.35)
+	draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 100, font_size, maxi(5, font_size / 4), Look.INK)
+	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 100, font_size, tint)
 
 
 func _text(text: String, at: Vector2, width: float, font_size: int, color: Color) -> void:
@@ -655,7 +749,7 @@ func _text_left(text: String, at: Vector2, font_size: int, color: Color) -> void
 
 
 func _side_color(side: int) -> Color:
-	return BLUE if side == Battle.PLAYER else RED
+	return Look.side_color(side)
 
 
 func _tile_rect(tile: Vector2i) -> Rect2:
@@ -668,7 +762,7 @@ func _tile_at(at: Vector2) -> Vector2i:
 
 
 func _card_rect(i: int) -> Rect2:
-	return Rect2(Vector2(160 + i * (CARD.x + 12), HAND_Y), CARD)
+	return Rect2(Vector2(154 + i * (CARD.x + 12), HAND_Y), CARD)
 
 
 func _add_label(rect: Rect2) -> Label:
