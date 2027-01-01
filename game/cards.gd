@@ -25,12 +25,16 @@ const MERGED_EXTRA_ATTACK := 1
 const MERGED_EXTRA_HEALTH := 2
 const MERGED_EXTRA_STEPS := 1
 
-const STARTER_DECK := [
-	"scout", "scout", "scout", "soldier", "soldier", "soldier",
-	"dancer", "dancer", "dancer", "archer", "archer", "archer",
-	"guard", "guard", "guard", "knight", "giant",
-	"strike", "strike", "mend",
-]
+## The decks that can be picked before a battle, in the order they are shown.
+const DECKS := {
+	"starter": {"name": "Starter", "about": "A bit of everything.", "cards": [
+		"scout", "scout", "scout", "soldier", "soldier", "soldier",
+		"dancer", "dancer", "dancer", "archer", "archer", "archer",
+		"guard", "guard", "guard", "knight", "giant",
+		"strike", "strike", "mend",
+	]},
+}
+const DEFAULT_DECK := "starter"
 
 
 static func is_piece(card: String) -> bool:

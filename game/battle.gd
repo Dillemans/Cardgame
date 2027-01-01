@@ -31,7 +31,8 @@ var events: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 
 
-static func create(battle_seed: int = -1) -> Battle:
+## `decks` holds the deck ids from Cards.DECKS for the player and the enemy.
+static func create(battle_seed: int = -1, decks := [Cards.DEFAULT_DECK, Cards.DEFAULT_DECK]) -> Battle:
 	var b := Battle.new()
 	if battle_seed >= 0:
 		b._rng.seed = battle_seed
@@ -42,6 +43,7 @@ static func create(battle_seed: int = -1) -> Battle:
 		"base_hp": [BASE_HEALTH, BASE_HEALTH], "energy": [0, 0],
 		"draw": [[], []], "hand": [[], []], "discard": [[], []],
 		"pieces": [], "rng": 0,
+		"decks": decks.duplicate(),
 		# Resource tiles that already gave energy this turn.
 		"paid": [],
 		"mulligan_used": [false, false],
@@ -49,7 +51,7 @@ static func create(battle_seed: int = -1) -> Battle:
 		"extra_energy": [0, 0],
 	}
 	for side in 2:
-		b.s.draw[side] = Cards.STARTER_DECK.duplicate()
+		b.s.draw[side] = Cards.DECKS[decks[side]].cards.duplicate()
 		b._shuffle(b.s.draw[side])
 	b._start_turn()
 	return b
@@ -58,8 +60,9 @@ static func create(battle_seed: int = -1) -> Battle:
 static func from_data(data: Dictionary) -> Battle:
 	var b := Battle.new()
 	b.s = data.duplicate(true)
-	# Battles saved before mulligans existed do not have these yet.
-	b.s.merge({"mulligan_used": [false, false], "extra_energy": [0, 0]})
+	# Older saved battles do not have all of these yet.
+	b.s.merge({"mulligan_used": [false, false], "extra_energy": [0, 0],
+		"decks": [Cards.DEFAULT_DECK, Cards.DEFAULT_DECK]})
 	b._rng.state = b.s.rng
 	return b
 

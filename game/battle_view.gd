@@ -306,6 +306,8 @@ func _draw() -> void:
 	_text("Energy", Vector2(20, 590), 120, 20, GOLD)
 	# During the enemy turn this shows what the player has left, which is unused.
 	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 640), 120, 48, GOLD)
+	_text("Your deck: %s" % Cards.DECKS[s.decks[Battle.PLAYER]].name, Vector2(BOARD.x, 546), TILE * 3, 16, BLUE)
+	_text("Enemy deck: %s" % Cards.DECKS[s.decks[Battle.ENEMY]].name, Vector2(BOARD.x + TILE * 4, 546), TILE * 3, 16, RED)
 	var tiles := battle.next_turn_tile_energy()
 	_text("Next turn: %d" % battle.next_turn_energy(), Vector2(10, 672), 140, 17, Color.WHITE)
 	if tiles > 0:

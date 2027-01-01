@@ -17,10 +17,11 @@ func _init() -> void:
 	test_blocking()
 	test_merging()
 	test_mulligan()
+	test_decks()
 	test_screens_load()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 11, "only %d of 11 tests reached their end" % finished)
+	check(finished == 12, "only %d of 12 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -211,6 +212,23 @@ func test_mulligan() -> void:
 	finished += 1
 
 
+func test_decks() -> void:
+	for id in Cards.DECKS:
+		var cards: Array = Cards.DECKS[id].cards
+		check(cards.size() == 20, "%s has 20 cards" % id)
+		for card in cards:
+			check(Cards.ALL.has(card), "%s has an unknown card %s" % [id, card])
+		var b := Battle.create(1, [id, Cards.DEFAULT_DECK])
+		check(b.s.draw[0].size() + b.s.hand[0].size() == cards.size()
+			and (b.s.draw[0] + b.s.hand[0]).all(func(c): return c in cards), "player gets deck %s" % id)
+		check(Battle.from_data(b.to_data()).s.decks == [id, Cards.DEFAULT_DECK], "decks are saved")
+	var old := Battle.create(1).to_data()
+	old.erase("decks")
+	check(Battle.from_data(old).s.decks == [Cards.DEFAULT_DECK, Cards.DEFAULT_DECK],
+		"battles saved before deck choice still work")
+	finished += 1
+
+
 func test_screens_load() -> void:
 	for path in ["res://game/main.gd", "res://game/battle_view.gd"]:
 		var script: GDScript = load(path)
@@ -234,8 +252,11 @@ func test_full_battles() -> void:
 	var wins := [0, 0]
 	var turns: Array[int] = []
 	for i in 200:
-		var b := Battle.create(i)
-		var copy := Battle.create(i) if i < 10 else null
+		# Every pairing of decks gets its turn.
+		var ids := Cards.DECKS.keys()
+		var decks := [ids[i % ids.size()], ids[(i / ids.size()) % ids.size()]]
+		var b := Battle.create(i, decks)
+		var copy := Battle.create(i, decks) if i < 10 else null
 		var actions := 0
 		while not b.is_over() and actions < 5000:
 			ComputerPlayer.act(b)
@@ -250,7 +271,7 @@ func test_full_battles() -> void:
 				for p in b.s.pieces:
 					if p.owner == side:
 						count += 3 if p.merged else 1
-				check(count == Cards.STARTER_DECK.size(), "cards lost or duplicated (seed %d)" % i)
+				check(count == Cards.DECKS[b.s.decks[side]].cards.size(), "cards lost or duplicated (seed %d)" % i)
 				check(b.s.energy[side] >= 0, "negative energy")
 		check(b.is_over(), "battle never ends (seed %d)" % i)
 		if b.is_over():
