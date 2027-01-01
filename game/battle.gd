@@ -438,7 +438,7 @@ func end_turn() -> bool:
 	if s.active == PLAYER:
 		s.turn += 1
 		if s.turn == WELLS_OPEN_TURN:
-			events.append({"type": "log", "text": "The wells are open!"})
+			events.append({"type": "log", "text": "Resource tiles are open!"})
 	_start_turn()
 	return true
 
