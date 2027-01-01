@@ -319,12 +319,20 @@ static func _card_actions(b: Battle) -> Array[Dictionary]:
 	return actions
 
 
+## Not worth a card unless it destroys something or hits at least three pieces.
 static func _area_value(b: Battle, amount: int) -> float:
 	var value := 0.0
+	var hit := 0
+	var kills := 0
 	for p in b.s.pieces:
 		if p.owner != b.s.active:
-			value += _worth(p) * 3.0 if p.hp <= amount else amount * 1.0
-	return value
+			hit += 1
+			if p.hp <= amount:
+				kills += 1
+				value += _worth(p) * 3.0
+			else:
+				value += amount * 1.0
+	return value if kills > 0 or hit >= 3 else 0.0
 
 
 static func _nearest_goal(b: Battle, tile: Vector2i) -> int:

@@ -177,14 +177,6 @@ func can_mulligan() -> bool:
 		and s.hand[s.active].size() == HAND_SIZE)
 
 
-## How many more pieces the other side has. A merged piece counts as three.
-func pieces_behind(side: int) -> int:
-	var gap := 0
-	for p in s.pieces:
-		gap += (-1 if p.owner == side else 1) * (3 if p.merged else 1)
-	return gap
-
-
 ## Tiles where the active side may use this card from its hand.
 func card_targets(card: String) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -196,8 +188,6 @@ func card_targets(card: String) -> Array[Vector2i]:
 			for y in ROWS:
 				if is_empty(Vector2i(x, y)):
 					result.append(Vector2i(x, y))
-		return result
-	if Cards.ALL[card].has("comeback") and pieces_behind(side) < Cards.COMEBACK_GAP:
 		return result
 	# Spells that hit every enemy piece are cast by picking any one of them.
 	for p in s.pieces:

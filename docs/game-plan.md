@@ -63,7 +63,6 @@ Goal: a friend can play it five times without any explanation.
 - A deck has 20 cards. Before a battle you pick Starter or Swarm.
 - Starter has three of each basic piece, one Knight, one Giant and three effects, one of them Shockwave: 3 damage to every enemy piece.
 - Swarm has cheap, fragile pieces that merge often: Rats, Wasps, Spitters, Beetles, two Queens and four effects, one of them Web: enemy pieces cannot move next turn.
-- Shockwave and Web are comeback spells. You can only play them when the enemy has at least 2 more pieces than you. A merged piece counts as three.
 - A destroyed piece goes to your discard pile, so you can draw it again.
 - The computer follows the same rules and picks one of the decks at random. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
 - On Easy and Normal the computer judges each action by itself.

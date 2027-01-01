@@ -10,7 +10,6 @@ class_name Cards
 ##   "heal"       - one of your pieces
 ##   "damage_all" - to every enemy piece
 ##   "web"        - enemy pieces cannot move on their next turn
-## "comeback" effects can only be played while behind on the board.
 
 const ALL := {
 	"scout": {"name": "Scout", "cost": 1, "attack": 1, "health": 2, "range": 1, "move": "walk", "steps": 3},
@@ -28,14 +27,10 @@ const ALL := {
 	"queen": {"name": "Queen", "cost": 4, "attack": 4, "health": 7, "range": 1, "move": "walk", "steps": 1},
 	"strike": {"name": "Strike", "cost": 2, "effect": "damage", "amount": 3},
 	"mend": {"name": "Mend", "cost": 1, "effect": "heal", "amount": 3},
-	# Comeback spells.
-	"shockwave": {"name": "Shockwave", "cost": 7, "effect": "damage_all", "amount": 3, "comeback": true},
-	"web": {"name": "Web", "cost": 2, "effect": "web", "comeback": true},
+	# Spells that hit the whole enemy side.
+	"shockwave": {"name": "Shockwave", "cost": 7, "effect": "damage_all", "amount": 3},
+	"web": {"name": "Web", "cost": 2, "effect": "web"},
 }
-
-## A comeback spell needs the enemy to have this many more pieces than you.
-## A merged piece counts as three.
-const COMEBACK_GAP := 2
 
 ## No piece reaches further than this. Keep it up to date with the list above.
 const LONGEST_RANGE := 2
@@ -92,8 +87,6 @@ static func describe(card: String, merged := false) -> String:
 				text = "All enemies take %d damage." % c.amount
 			"web":
 				text = "Enemies cannot move next turn."
-		if c.has("comeback"):
-			text += "\nOnly if %d behind." % COMEBACK_GAP
 		return text
 	var move_text: String = {"walk": "Walks", "diagonal": "Diagonal", "leap": "Leaps"}[c.move]
 	move_text += " %d" % steps(card, merged)

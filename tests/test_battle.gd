@@ -18,7 +18,7 @@ func _init() -> void:
 	test_merging()
 	test_mulligan()
 	test_decks()
-	test_comeback_spells()
+	test_area_spells()
 	test_screens_load()
 	test_difficulty()
 	test_clean_kills()
@@ -234,17 +234,17 @@ func test_decks() -> void:
 	finished += 1
 
 
-func test_comeback_spells() -> void:
+func test_area_spells() -> void:
 	var b := Battle.create(1)
 	b.s.energy[0] = 9
 	b.s.hand[0] = ["shockwave"]
 	var mine := put(b, "guard", 0, Vector2i(1, 0))
 	var near := put(b, "guard", 1, Vector2i(2, 2))
 	var far := put(b, "scout", 1, Vector2i(6, 0))
-	check(b.card_targets("shockwave").is_empty(), "one piece behind is not enough")
-	put(b, "scout", 1, Vector2i(5, 4))
-	check(b.play_card(0, near.pos), "shockwave when two pieces behind")
-	check(b.s.pieces.size() == 2 and near.hp == 5 and mine.hp == 8 and far not in b.s.pieces,
+	put(b, "guard", 0, Vector2i(1, 1))
+	put(b, "guard", 0, Vector2i(1, 3))
+	check(b.play_card(0, near.pos), "shockwave even when ahead on pieces")
+	check(b.s.pieces.size() == 4 and near.hp == 5 and mine.hp == 8 and far not in b.s.pieces,
 		"shockwave hits every enemy piece and no other")
 	check(b.s.energy[0] == 2, "shockwave costs 7")
 
@@ -252,9 +252,8 @@ func test_comeback_spells() -> void:
 	b.s.hand[0] = ["web"]
 	var big := put(b, "soldier", 1, Vector2i(4, 2))
 	big.merged = true
-	check(b.pieces_behind(0) == 3, "a merged piece counts as three")
 	var blocker := put(b, "guard", 0, Vector2i(3, 2))
-	check(b.play_card(0, big.pos), "web when behind")
+	check(b.play_card(0, big.pos), "web can be played")
 	b.end_turn()
 	check(b.move_targets(big).is_empty(), "a webbed piece cannot move")
 	check(blocker.pos in b.attack_targets(big), "a webbed piece can still attack")
