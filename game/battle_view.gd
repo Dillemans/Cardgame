@@ -273,7 +273,7 @@ func _draw() -> void:
 	if battle.s.active == Battle.PLAYER:
 		if _selected_card >= 0:
 			var card: String = battle.s.hand[Battle.PLAYER][_selected_card]
-			if Cards.ALL[card].get("effect") == "damage":
+			if Cards.ALL[card].get("effect", "heal") != "heal":
 				attacks = battle.card_targets(card)
 			else:
 				moves = battle.card_targets(card)
@@ -346,6 +346,12 @@ func _draw_piece(p: Dictionary) -> void:
 		draw_circle(center + Vector2(28, -28), 9, Color(0.9, 0.1, 0.1))
 	if p.id == _selected_piece:
 		draw_arc(center, 41, 0, TAU, 40, Color.WHITE, 4)
+	# Stuck in a web: a few threads across the piece.
+	if p.get("stuck", false):
+		for i in 3:
+			var spoke := Vector2.RIGHT.rotated(i * PI / 3) * 40
+			draw_line(center - spoke, center + spoke, Color(1, 1, 1, 0.45), 2)
+		draw_arc(center, 24, 0, TAU, 24, Color(1, 1, 1, 0.45), 2)
 	_text(c.name, center + Vector2(-42, -6), 84, 15, Color.WHITE)
 	if p.merged:
 		_draw_star(center + Vector2(-28, -28), 14)
@@ -387,6 +393,8 @@ func _draw_details(p: Dictionary) -> void:
 		_text_left(rows[i][0], Vector2(left, 256 + i * 36), 18, Color.LIGHT_GRAY)
 		_text_left(rows[i][1], Vector2(left + 110, 256 + i * 36), 20, Color.WHITE)
 
+	if p.get("stuck", false):
+		_text_left("Stuck in a web", Vector2(left, 444), 18, Color.WHITE)
 	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER:
 		var can_move := not battle.move_targets(p).is_empty()
 		var can_attack := not battle.attack_targets(p).is_empty()

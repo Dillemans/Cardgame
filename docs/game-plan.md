@@ -61,8 +61,9 @@ Goal: a friend can play it five times without any explanation.
 - Ranged pieces shoot only in straight or diagonal lines. They shoot over their own side's pieces, but enemy pieces block the shot.
 - When you place the third copy of a piece while two are on the board, they merge into one piece where the third was placed, so strength cannot jump forward. It is stronger than the three together: their combined attack plus 1, combined health plus 2, 1 extra step, and full health, and can act from the next turn. When destroyed, all three cards go to the discard pile. Merged pieces do not merge again.
 - A deck has 20 cards. Before a battle you pick Starter or Swarm.
-- Starter has three of each basic piece, one Knight, one Giant and three effects.
-- Swarm has cheap, fragile pieces that merge often: Rats, Wasps, Spitters, Beetles, two Queens and four effects.
+- Starter has three of each basic piece, one Knight, one Giant and three effects, one of them Shockwave: 3 damage to every enemy piece.
+- Swarm has cheap, fragile pieces that merge often: Rats, Wasps, Spitters, Beetles, two Queens and four effects, one of them Web: enemy pieces cannot move next turn.
+- Shockwave and Web are comeback spells. You can only play them when the enemy has at least 2 more pieces than you. A merged piece counts as three.
 - A destroyed piece goes to your discard pile, so you can draw it again.
 - The computer follows the same rules and picks one of the decks at random. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
 - On Easy and Normal the computer judges each action by itself.

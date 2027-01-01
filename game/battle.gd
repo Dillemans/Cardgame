@@ -177,6 +177,14 @@ func can_mulligan() -> bool:
 		and s.hand[s.active].size() == HAND_SIZE)
 
 
+## How many more pieces the other side has. A merged piece counts as three.
+func pieces_behind(side: int) -> int:
+	var gap := 0
+	for p in s.pieces:
+		gap += (-1 if p.owner == side else 1) * (3 if p.merged else 1)
+	return gap
+
+
 ## Tiles where the active side may use this card from its hand.
 func card_targets(card: String) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
@@ -189,8 +197,11 @@ func card_targets(card: String) -> Array[Vector2i]:
 				if is_empty(Vector2i(x, y)):
 					result.append(Vector2i(x, y))
 		return result
+	if Cards.ALL[card].has("comeback") and pieces_behind(side) < Cards.COMEBACK_GAP:
+		return result
+	# Spells that hit every enemy piece are cast by picking any one of them.
 	for p in s.pieces:
-		if Cards.ALL[card].effect == "damage":
+		if Cards.ALL[card].effect != "heal":
 			if p.owner != side:
 				result.append(p.pos)
 		elif p.owner == side and p.hp < Cards.health(p.card, p.merged):
@@ -291,12 +302,22 @@ func play_card(hand_index: int, tile: Vector2i) -> bool:
 		return true
 	s.discard[side].append(card)
 	var target := piece_at(tile)
-	if Cards.ALL[card].effect == "damage":
-		_damage_piece(target, Cards.ALL[card].amount)
-	else:
-		var healed := mini(Cards.ALL[card].amount, Cards.health(target.card, target.merged) - target.hp)
-		target.hp += healed
-		events.append({"type": "number", "tile": tile, "text": "+%d" % healed})
+	match Cards.ALL[card].effect:
+		"damage":
+			_damage_piece(target, Cards.ALL[card].amount)
+		"heal":
+			var healed := mini(Cards.ALL[card].amount, Cards.health(target.card, target.merged) - target.hp)
+			target.hp += healed
+			events.append({"type": "number", "tile": tile, "text": "+%d" % healed})
+		"damage_all":
+			# A copy, because destroyed pieces leave the list.
+			for p in s.pieces.duplicate():
+				if p.owner != side:
+					_damage_piece(p, Cards.ALL[card].amount)
+		"web":
+			for p in s.pieces:
+				if p.owner != side:
+					p.stuck = true
 	return true
 
 
@@ -340,6 +361,10 @@ func end_turn() -> bool:
 	if is_over():
 		return false
 	var side: int = s.active
+	# A web lasts for one turn of the side it was cast on.
+	for p in s.pieces:
+		if p.owner == side:
+			p.erase("stuck")
 	s.discard[side].append_array(s.hand[side])
 	s.hand[side].clear()
 	s.active = 1 - side
@@ -372,7 +397,7 @@ func _start_turn() -> void:
 	for p in s.pieces:
 		if p.owner == side:
 			_collect_energy(p)
-			p.moved = false
+			p.moved = p.get("stuck", false)
 			p.attacked = false
 	_draw_hand(side)
 

@@ -18,12 +18,13 @@ func _init() -> void:
 	test_merging()
 	test_mulligan()
 	test_decks()
+	test_comeback_spells()
 	test_screens_load()
 	test_difficulty()
 	test_clean_kills()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 14, "only %d of 14 tests reached their end" % finished)
+	check(finished == 15, "only %d of 15 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -230,6 +231,38 @@ func test_decks() -> void:
 	old.erase("decks")
 	check(Battle.from_data(old).s.decks == [Cards.DEFAULT_DECK, Cards.DEFAULT_DECK],
 		"battles saved before deck choice still work")
+	finished += 1
+
+
+func test_comeback_spells() -> void:
+	var b := Battle.create(1)
+	b.s.energy[0] = 9
+	b.s.hand[0] = ["shockwave"]
+	var mine := put(b, "guard", 0, Vector2i(1, 0))
+	var near := put(b, "guard", 1, Vector2i(2, 2))
+	var far := put(b, "scout", 1, Vector2i(6, 0))
+	check(b.card_targets("shockwave").is_empty(), "one piece behind is not enough")
+	put(b, "scout", 1, Vector2i(5, 4))
+	check(b.play_card(0, near.pos), "shockwave when two pieces behind")
+	check(b.s.pieces.size() == 2 and near.hp == 5 and mine.hp == 8 and far not in b.s.pieces,
+		"shockwave hits every enemy piece and no other")
+	check(b.s.energy[0] == 2, "shockwave costs 7")
+
+	b = Battle.create(1)
+	b.s.hand[0] = ["web"]
+	var big := put(b, "soldier", 1, Vector2i(4, 2))
+	big.merged = true
+	check(b.pieces_behind(0) == 3, "a merged piece counts as three")
+	var blocker := put(b, "guard", 0, Vector2i(3, 2))
+	check(b.play_card(0, big.pos), "web when behind")
+	b.end_turn()
+	check(b.move_targets(big).is_empty(), "a webbed piece cannot move")
+	check(blocker.pos in b.attack_targets(big), "a webbed piece can still attack")
+	var copy := Battle.from_data(b.to_data())
+	check(copy.move_targets(copy.piece_at(big.pos)).is_empty(), "the web is saved")
+	b.end_turn()
+	b.end_turn()
+	check(not b.move_targets(big).is_empty(), "the web wears off after one turn")
 	finished += 1
 
 
