@@ -226,7 +226,7 @@ func test_difficulty() -> void:
 	for level in Battle.DIFFICULTY_NAMES.size():
 		var b := Battle.create(1, level)
 		b.end_turn()
-		check(b.s.energy[1] == [2, 4, 4, 5][level], "early energy on level %d" % level)
+		check(b.s.energy[1] == [2, 4, 4, 4][level], "early energy on level %d" % level)
 	# Hard and Expert must decide the same whatever the player holds or anyone will draw.
 	for level in [Battle.Difficulty.HARD, Battle.Difficulty.EXPERT]:
 		var b := Battle.create(5, level)

@@ -65,5 +65,5 @@ Goal: a friend can play it five times without any explanation.
 - The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
 - On Easy and Normal the computer judges each action by itself.
 - On Hard it tries out its best options and your possible reply, and fights for the board before it goes for the base.
-- On Expert it also combines pieces for clean kills, steals resource tiles, and expects you to do the same. It gets 1 extra energy every turn, which the start screen says openly.
+- On Expert it also combines pieces for clean kills, steals resource tiles, and expects you to do the same. It gets no more energy than on Normal and Hard: it should win by being smart.
 - The computer never looks at your hand or at cards still to be drawn.

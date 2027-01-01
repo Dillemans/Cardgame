@@ -6,8 +6,8 @@ class_name ComputerPlayer
 ## Hard tries out its best options on an imagined copy, including the reply, and
 ## fights for the board before it goes for the base.
 ## Expert also looks for clean kills with several pieces together, steals resource
-## tiles, and expects clean kills in the reply. Without extra energy it won 165 of
-## 276 battles against Hard. It also gets extra energy, see battle.gd.
+## tiles, and expects clean kills in the reply. With the same energy it won 165 of
+## 276 battles against Hard.
 ##
 ## Tried without success: more options, planning whole turns step by step, looking
 ## another turn ahead, valuing unfinished merges, other ways to value pieces.

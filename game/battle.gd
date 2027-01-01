@@ -21,8 +21,6 @@ const HAND_SIZE := 5
 ## this, and 154 with it.
 const SECOND_SIDE_BONUS := 2
 const SECOND_SIDE_BONUS_TURNS := 2
-## On Expert the enemy gets this much extra energy every turn.
-const EXPERT_ENERGY := 1
 const PLAYER := 0
 const ENEMY := 1
 const NOBODY := -1
@@ -166,8 +164,6 @@ func can_hit(p: Dictionary, from: Vector2i, target: Vector2i) -> bool:
 func energy_income(side: int) -> int:
 	var bonus := SECOND_SIDE_BONUS if (side == ENEMY
 		and s.turn <= SECOND_SIDE_BONUS_TURNS and s.difficulty != Difficulty.EASY) else 0
-	if side == ENEMY and s.difficulty == Difficulty.EXPERT:
-		bonus += EXPERT_ENERGY
 	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + bonus
 
 

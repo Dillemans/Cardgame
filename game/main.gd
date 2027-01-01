@@ -5,7 +5,7 @@ const DIFFICULTY_HINTS := [
 	"The enemy gets no extra energy",
 	"The enemy gets extra energy early on",
 	"The enemy thinks ahead and fights for the board",
-	"Hunts for clean kills and gets +%d energy every turn" % Battle.EXPERT_ENERGY,
+	"Like Hard, and hunts for clean kills",
 ]
 
 var _screen: Control
