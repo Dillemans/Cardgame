@@ -1,10 +1,12 @@
-# Game plan
+# Game plan (temporary)
+
+> **This plan is temporary.** It is a starting point, not a final design. Everything in it, including what is listed as agreed or decided, can change as we play and learn. We will improve it together when we are ready. Until then, use it as the current direction, and discuss changes before making them.
 
 Build a deck, place its pieces on a small board, and outsmart a computer opponent at your own pace.
 
 ## Agreed
 
-- One player against the computer. PC first, Steam later.
+- One player against the computer. Android phone first, PC and Steam later.
 - No stress: no timers. Simple to play, hard to master.
 - One battle takes 3 to 15 minutes.
 - Energy starts low and grows every turn of a battle.
@@ -16,14 +18,35 @@ Build a deck, place its pieces on a small board, and outsmart a computer opponen
 - Everything is saved after each action, so you can quit mid-battle and continue exactly there.
 - Placeholder graphics and simple animations for now.
 
-## Build order
+## First complete version
 
-1. **One battle:** board, cards, simple opponent, saving *(done)*
-2. **Merging during battle** *(first version done)*, maybe more ranks later
-3. **Themed sets** that strengthen each other
-4. **Around the battle:** menu, collection, maybe a shop *(to be designed together)*
+Goal: a friend can play it five times without any explanation.
 
-Later idea: challenge events made of several battles.
+**Decided**
+
+- Two ready-made decks that play differently. A third can follow once two are fun.
+- Players cannot build their own deck yet.
+- The reason to keep playing is beating higher difficulties. Unlocking cards comes later.
+- It runs on an Android phone first. PC is needed later for Steam.
+- The game stays a Godot project. "Easy to open" means exporting it, so players do not need Godot.
+
+**Must have, in suggested build order**
+
+1. Easy to open, without importing into Godot (Android app suggested, not tried yet)
+2. Difficulty levels: Easy, Normal, Hard and Expert *(first version done)*
+3. Two decks (themes still to be chosen together)
+4. Choosing a deck and difficulty before a battle, and a collection screen to look at all cards
+5. A short tutorial battle instead of the help text, simple sounds and better animations
+
+**Nice to have:** building your own deck, unlocking cards by winning, win statistics.
+
+**Later:** shop, story, final art and music, challenge events made of several battles, the Steam release.
+
+## Done so far
+
+- One battle with board, cards, computer opponent and saving
+- Merging during battle (more ranks are possible later)
+- Mulligan, and piece details when tapped
 
 ## First version of the rules (all open to change)
 
@@ -39,4 +62,8 @@ Later idea: challenge events made of several battles.
 - When you place the third copy of a piece while two are on the board, they merge into one piece where the third was placed, so strength cannot jump forward. It is stronger than the three together: their combined attack plus 1, combined health plus 2, 1 extra step, and full health, and can act from the next turn. When destroyed, all three cards go to the discard pile. Merged pieces do not merge again.
 - The deck has three of each basic piece, one Knight, one Giant and three effects.
 - A destroyed piece goes to your discard pile, so you can draw it again.
-- The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns.
+- The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
+- On Easy and Normal the computer judges each action by itself.
+- On Hard it tries out its best options and your possible reply, and fights for the board before it goes for the base.
+- On Expert it also combines pieces for clean kills, steals resource tiles, and expects you to do the same. It gets no more energy than on Normal and Hard: it should win by being smart.
+- The computer never looks at your hand or at cards still to be drawn.

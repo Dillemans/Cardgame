@@ -19,6 +19,9 @@ const ALL := {
 	"mend": {"name": "Mend", "cost": 1, "effect": "heal", "amount": 3},
 }
 
+## No piece reaches further than this. Keep it up to date with the list above.
+const LONGEST_RANGE := 2
+
 ## Three copies on the board merge into one piece that is stronger than the
 ## three were together: their added-up attack and health plus these bonuses.
 const MERGED_EXTRA_ATTACK := 1
