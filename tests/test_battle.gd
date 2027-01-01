@@ -1,0 +1,228 @@
+extends SceneTree
+## Run: godot --headless --path . -s tests/test_battle.gd
+
+var failures := 0
+## Counts tests that reached their end, so a script error cannot look like a pass.
+var finished := 0
+
+
+func _init() -> void:
+	# Own file per run, so runs at the same time do not disturb each other.
+	SaveGame.path = "user://test_battle_%d.save" % OS.get_process_id()
+	test_energy_grows()
+	test_movement_differs()
+	test_new_piece_waits_and_attack_rules()
+	test_wells_give_energy()
+	test_effects()
+	test_blocking()
+	test_merging()
+	test_bad_save_is_ignored()
+	test_full_battles()
+	check(finished == 9, "only %d of 9 tests reached their end" % finished)
+	SaveGame.clear()
+	print("FAILED: %d" % failures if failures else "All checks passed")
+	quit(1 if failures else 0)
+
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FAIL: " + what)
+
+
+func put(b: Battle, card: String, side: int, tile: Vector2i) -> Dictionary:
+	var p := b.add_piece(card, side, tile)
+	p.moved = false
+	p.attacked = false
+	return p
+
+
+func test_energy_grows() -> void:
+	var b := Battle.create(1)
+	for expected in [2, 3, 4, 5, 6, 7, 8, 8]:
+		check(b.s.energy[0] == expected, "energy should be %d" % expected)
+		b.end_turn()
+		var enemy_expected: int = expected + (2 if b.s.turn <= 2 else 0)
+		check(b.s.energy[1] == enemy_expected, "enemy energy should be %d" % enemy_expected)
+		b.end_turn()
+	finished += 1
+
+
+func test_movement_differs() -> void:
+	var b := Battle.create(1)
+	var dancer := put(b, "dancer", 0, Vector2i(2, 2))
+	check(Vector2i(4, 4) in b.move_targets(dancer), "dancer moves diagonally")
+	check(Vector2i(3, 2) not in b.move_targets(dancer), "dancer cannot move straight")
+	b = Battle.create(1)
+	var soldier := put(b, "soldier", 0, Vector2i(1, 0))
+	var knight := put(b, "knight", 0, Vector2i(1, 1))
+	for tile in [Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2)]:
+		put(b, "guard", 1, tile)
+	check(Vector2i(3, 0) not in b.move_targets(soldier), "soldier cannot walk through pieces")
+	check(Vector2i(3, 1) in b.move_targets(knight), "knight leaps over pieces")
+	finished += 1
+
+
+func test_new_piece_waits_and_attack_rules() -> void:
+	var b := Battle.create(1)
+	b.s.hand[0] = ["scout"]
+	check(not b.play_card(0, Vector2i(2, 0)), "cannot place outside own side")
+	check(b.play_card(0, Vector2i(1, 0)), "can place on own side")
+	check(b.move_targets(b.s.pieces[0]).is_empty(), "new piece waits a turn")
+	var soldier := put(b, "soldier", 0, Vector2i(3, 3))
+	var guard := put(b, "guard", 1, Vector2i(4, 3))
+	check(b.attack(soldier.id, guard.pos), "soldier attacks")
+	check(guard.hp == 6 and soldier.hp == 3, "both pieces take damage")
+	check(not b.attack(soldier.id, guard.pos), "only one attack per turn")
+	var archer := put(b, "archer", 0, Vector2i(2, 3))
+	b.attack(archer.id, guard.pos)
+	check(guard.hp == 4 and archer.hp == 3, "ranged attack from a distance is free")
+	b = Battle.create(1)
+	archer = put(b, "archer", 0, Vector2i(2, 2))
+	put(b, "guard", 0, Vector2i(3, 2))
+	put(b, "guard", 1, Vector2i(4, 2))
+	check(Vector2i(4, 2) in b.attack_targets(archer), "archer shoots over friendly pieces")
+	b = Battle.create(1)
+	var mine := put(b, "dancer", 0, Vector2i(3, 3))
+	var theirs := put(b, "dancer", 1, Vector2i(4, 3))
+	b.attack(mine.id, theirs.pos)
+	check(b.s.pieces.is_empty(), "two melee pieces can destroy each other")
+	check("dancer" in b.s.discard[0] and "dancer" in b.s.discard[1], "both go to discard")
+	finished += 1
+
+
+func test_wells_give_energy() -> void:
+	var b := Battle.create(1)
+	var top := Vector2i(3, 0)
+	var scout := put(b, "scout", 0, Vector2i(2, 0))
+	b.move_piece(scout.id, top)
+	check(b.s.energy[0] == 2, "closed tile gives nothing")
+	b.end_turn()
+	b.end_turn()
+	check(b.s.energy[0] == 3, "closed tile gives nothing at the start of a turn")
+	check(b.next_turn_energy() == 5, "next turn's energy is predicted")
+	b.end_turn()
+	b.end_turn()
+	check(b.s.energy[0] == 5, "starting the turn on an open tile gives 1")
+	b.move_piece(scout.id, Vector2i(2, 0))
+	var second := put(b, "scout", 0, Vector2i(2, 1))
+	b.move_piece(second.id, top)
+	check(b.s.energy[0] == 5, "a tile pays only once per turn")
+	var third := put(b, "scout", 0, Vector2i(2, 2))
+	b.move_piece(third.id, Vector2i(3, 2))
+	check(b.s.energy[0] == 6, "stepping on an open tile gives 1 right away")
+	b.end_turn()
+	b.s.pieces.clear()
+	b.end_turn()
+	check(b.s.energy[0] == 5, "no piece on a tile, no extra energy")
+	finished += 1
+
+
+func test_effects() -> void:
+	var b := Battle.create(1)
+	b.s.energy[0] = 9
+	b.s.hand[0] = ["strike", "mend"]
+	var guard := put(b, "guard", 0, Vector2i(1, 1))
+	var scout := put(b, "scout", 1, Vector2i(4, 1))
+	check(not b.play_card(1, guard.pos), "cannot heal a healthy piece")
+	guard.hp = 7
+	check(b.play_card(1, guard.pos) and guard.hp == 8, "healing stops at full health")
+	check(b.play_card(0, scout.pos) and b.piece_at(Vector2i(4, 1)).is_empty(), "strike destroys")
+	check("scout" in b.s.discard[1], "destroyed piece goes to discard")
+	finished += 1
+
+
+func test_blocking() -> void:
+	var b := Battle.create(1)
+	var archer := put(b, "archer", 0, Vector2i(2, 2))
+	var guard := put(b, "guard", 1, Vector2i(3, 2))
+	var behind := put(b, "archer", 1, Vector2i(4, 2))
+	check(behind.pos not in b.attack_targets(archer), "enemy piece blocks the shot")
+	check(guard.pos in b.attack_targets(archer), "the blocker itself can be hit")
+	behind.pos = Vector2i(4, 3)
+	check(behind.pos not in b.attack_targets(archer), "no shots off the straight and diagonal lines")
+	behind.pos = Vector2i(4, 4)
+	check(behind.pos in b.attack_targets(archer), "diagonal shot is allowed")
+	put(b, "guard", 1, Vector2i(3, 3))
+	check(behind.pos not in b.attack_targets(archer), "diagonal shot can be blocked")
+	b = Battle.create(1)
+	archer = put(b, "archer", 0, Vector2i(2, 2))
+	put(b, "guard", 0, Vector2i(3, 2))
+	var target := put(b, "archer", 1, Vector2i(4, 2))
+	b.attack(archer.id, target.pos)
+	check(target.hp == 1 and archer.hp == 3, "own guard protects the archer from shots back")
+	finished += 1
+
+
+func test_merging() -> void:
+	for card in Cards.ALL:
+		if Cards.is_piece(card):
+			check(Cards.attack(card, true) > 3 * Cards.attack(card, false)
+				and Cards.health(card, true) > 3 * Cards.health(card, false), "merged %s beats three" % card)
+	var b := Battle.create(1)
+	put(b, "soldier", 0, Vector2i(4, 0)).hp = 1
+	b.s.hand[0] = ["soldier", "soldier"]
+	b.s.energy[0] = 9
+	check(not b.would_merge("soldier", 0), "two copies do not merge")
+	b.play_card(0, Vector2i(0, 0))
+	check(b.s.pieces.size() == 2 and b.would_merge("soldier", 0), "third copy would merge")
+	check(not b.would_merge("soldier", 1), "the other side's pieces do not count")
+	b.play_card(0, Vector2i(1, 4))
+	check(b.s.pieces.size() == 1, "three become one")
+	var p: Dictionary = b.s.pieces[0]
+	check(p.merged and p.pos == Vector2i(1, 4) and p.hp == 14, "merged piece stands where placed, at full health")
+	check(b.move_targets(p).is_empty(), "merged piece waits a turn")
+	p.hp = 3
+	p.attacked = false
+	var guard := put(b, "guard", 1, Vector2i(2, 4))
+	b.attack(p.id, guard.pos)
+	check(guard.hp == 1, "merged piece hits harder than three")
+	p.hp = 1
+	p.attacked = false
+	b.attack(p.id, guard.pos)
+	check(b.s.discard[0].count("soldier") == 3, "destroyed merged piece returns three cards")
+	finished += 1
+
+
+func test_bad_save_is_ignored() -> void:
+	SaveGame.clear()
+	check(SaveGame.restore() == null, "no save, nothing to continue")
+	var file := FileAccess.open(SaveGame.path, FileAccess.WRITE)
+	file.store_var({"version": -1})
+	file.close()
+	check(SaveGame.restore() == null, "save from another version is ignored")
+	finished += 1
+
+
+## The computer plays both sides. Also saves and reloads after every action and
+## checks that the battle continues exactly like one that was never interrupted.
+func test_full_battles() -> void:
+	var wins := [0, 0]
+	var turns: Array[int] = []
+	for i in 200:
+		var b := Battle.create(i)
+		var copy := Battle.create(i) if i < 10 else null
+		var actions := 0
+		while not b.is_over() and actions < 5000:
+			ComputerPlayer.act(b)
+			actions += 1
+			if copy != null:
+				SaveGame.store(copy)
+				copy = SaveGame.restore()
+				ComputerPlayer.act(copy)
+				check(copy.to_data() == b.to_data(), "reloaded battle differs (seed %d)" % i)
+			for side in 2:
+				var count: int = b.s.draw[side].size() + b.s.hand[side].size() + b.s.discard[side].size()
+				for p in b.s.pieces:
+					if p.owner == side:
+						count += 3 if p.merged else 1
+				check(count == Cards.STARTER_DECK.size(), "cards lost or duplicated (seed %d)" % i)
+				check(b.s.energy[side] >= 0, "negative energy")
+		check(b.is_over(), "battle never ends (seed %d)" % i)
+		if b.is_over():
+			wins[b.s.winner] += 1
+			turns.append(b.s.turn)
+	turns.sort()
+	print("200 battles: first side won %d, second %d. Turns: shortest %d, middle %d, longest %d" % [
+		wins[0], wins[1], turns[0], turns[turns.size() / 2], turns[-1]])
+	finished += 1
