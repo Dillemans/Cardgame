@@ -13,17 +13,20 @@ const BLUE := Color(0.30, 0.56, 0.92)
 const RED := Color(0.88, 0.36, 0.34)
 const GOLD := Color(0.95, 0.78, 0.30)
 const GREEN := Color(0.45, 0.85, 0.50)
+const ORANGE := Color(0.80, 0.45, 0.10)
+const HEALTHY := Color(0.16, 0.52, 0.28)
+const HURT := Color(0.70, 0.12, 0.14)
 const HELP := "Goal: destroy the red base.
 
 Tap a card or piece, then a green tile to place or move, or a red tile to attack.
 
-Green ring: can still move.
-Red dot: can attack now.
-Dark: done this turn.
+Orange: attack. Green: health.
+Green ring: can move.
+Red dot: can attack (on a tile: from there).
+Zz: wait a turn.
 
-Yellow tiles (from turn 3): +1 energy when you step on one or start your turn there.
-
-Three of the same piece merge where you place the third."
+Yellow tiles (turn 3+): energy.
+Three alike merge."
 
 var battle: Battle
 var seconds_per_enemy_action := 0.6
@@ -35,6 +38,17 @@ var _inspected_piece := -1
 var _hover := Vector2i(-1, -1)
 ## While a piece slides, its distance from its real tile, by piece id.
 var _slide := {}
+## How strongly each piece that was just hit still flashes, from 1 to 0, by id.
+var _flash := {}
+## The same for the two bases.
+var _base_flash := [0.0, 0.0]
+## Destroyed pieces that are still fading out, each with "piece" and "left".
+var _ghosts: Array[Dictionary] = []
+## What the enemy did, kept on the board until the player does something.
+var _trail: Array[Dictionary] = []
+## The short explanation or turn announcement that is showing, if any.
+var _note: Label
+var _banner: Label
 var _log_lines: Array[String] = []
 ## The background task in which the enemy is thinking, or -1.
 var _thinking := -1
@@ -58,6 +72,8 @@ func _ready() -> void:
 	_after_action()
 	if battle.s.active == Battle.ENEMY:
 		_run_enemy_turn()
+	elif not battle.is_over():
+		_announce("Your turn", BLUE)
 
 
 # --- Input ---
@@ -85,6 +101,7 @@ func _click(at: Vector2) -> void:
 			_deselect()
 			if not was_selected:
 				_selected_card = i
+				_explain(_card_rect(i), battle.why_no_card(battle.s.hand[Battle.PLAYER][i]))
 			_refresh()
 			return
 	var tile := _tile_at(at)
@@ -105,9 +122,16 @@ func _click(at: Vector2) -> void:
 			return
 	var p := battle.piece_at(tile)
 	var was_selected: bool = not p.is_empty() and p.id == _selected_piece
+	var selected := battle.piece_by_id(_selected_piece)
+	if not selected.is_empty() and battle.on_board(tile):
+		if tile == Battle.BASES[Battle.ENEMY] or (not p.is_empty() and p.owner != Battle.PLAYER):
+			_explain(_tile_rect(tile), battle.why_no_attack(selected, tile))
+		elif p.is_empty() and tile not in Battle.BASES:
+			_explain(_tile_rect(tile), battle.why_no_move(selected))
 	_deselect()
 	if not p.is_empty() and p.owner == Battle.PLAYER and not was_selected:
 		_selected_piece = p.id
+		_explain(_tile_rect(tile), battle.why_idle(p))
 	_refresh()
 
 
@@ -126,11 +150,14 @@ func _on_end_turn() -> void:
 	if battle.s.active != Battle.PLAYER or not battle.end_turn():
 		return
 	_deselect()
+	_trail.clear()
 	_after_action()
 	_run_enemy_turn()
 
 
 func _run_enemy_turn() -> void:
+	if not battle.is_over():
+		_announce("Enemy turn", RED)
 	while battle.s.active == Battle.ENEMY and not battle.is_over():
 		# A tween belongs to this screen, so it stops if the player leaves.
 		var pause := create_tween()
@@ -146,6 +173,8 @@ func _run_enemy_turn() -> void:
 		_thinking = -1
 		ComputerPlayer.perform(battle, decision[0])
 		_after_action()
+	if not battle.is_over():
+		_announce("Your turn", BLUE)
 
 
 func _exit_tree() -> void:
@@ -163,6 +192,11 @@ func _after_action() -> void:
 	else:
 		SaveGame.store(battle)
 	for e in battle.events:
+		if e.type in ["move", "attack", "place", "spell"]:
+			if e.side == Battle.PLAYER:
+				_trail.clear()
+			else:
+				_trail.append(e)
 		match e.type:
 			"log":
 				_log_lines.append(e.text)
@@ -172,9 +206,21 @@ func _after_action() -> void:
 				_float_text(e.tile, "+1", GOLD if e.side == Battle.PLAYER else RED, 1.8, 44)
 			"merge":
 				_float_text(e.tile, "Merged!", GOLD, 1.8, 26)
+			"hit":
+				_fade(func(v): _flash[e.id] = v, 0.45)
+			"base_hit":
+				_fade(func(v): _base_flash[e.side] = v, 0.6)
+			"destroyed":
+				if battle.s.active == Battle.ENEMY:
+					_trail.append({"type": "lost", "tile": e.piece.pos, "side": e.piece.owner})
+				var ghost := {"piece": e.piece, "left": 1.0}
+				_ghosts.append(ghost)
+				_fade(func(v):
+					ghost.left = v
+					if v <= 0.0:
+						_ghosts.erase(ghost), 0.8)
 			"move":
-				var p := battle.piece_by_id(e.id)
-				_animate_slide(e.id, Vector2(e.from - p.pos) * TILE, 0.25)
+				_animate_slide(e.id, Vector2(e.from - e.to) * TILE, 0.25)
 			"attack":
 				var p := battle.piece_by_id(e.id)
 				if not p.is_empty():
@@ -182,6 +228,60 @@ func _after_action() -> void:
 	battle.events.clear()
 	_log_lines = _log_lines.slice(-13)
 	_refresh()
+
+
+## Runs `apply` from 1 down to 0, for effects that die out.
+func _fade(apply: Callable, seconds: float) -> void:
+	apply.call(1.0)
+	create_tween().tween_method(func(v: float):
+		apply.call(v)
+		queue_redraw(), 1.0, 0.0, seconds)
+
+
+## A short message just above `over`, such as why something is not possible.
+func _explain(over: Rect2, text: String) -> void:
+	if is_instance_valid(_note):
+		_note.queue_free()
+	if text == "":
+		return
+	_note = _add_bubble(text, 20, GOLD)
+	var at := Vector2(over.get_center().x - _note.size.x / 2, over.position.y - _note.size.y - 2)
+	_note.position = at.clamp(Vector2(8, 8), Vector2(1272, 712) - _note.size)
+	_dismiss(_note, 2.2)
+
+
+func _announce(text: String, color: Color) -> void:
+	if is_instance_valid(_banner):
+		_banner.queue_free()
+	_banner = _add_bubble(text, 40, color)
+	_banner.position = BOARD + Vector2(TILE * Battle.COLUMNS - 6, TILE * Battle.ROWS - 6) / 2 - _banner.size / 2
+	_dismiss(_banner, 0.9)
+
+
+func _add_bubble(text: String, font_size: int, border: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.07, 0.08, 0.10, 0.95)
+	box.border_color = border
+	box.set_border_width_all(3)
+	box.set_corner_radius_all(8)
+	box.set_content_margin_all(8)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	label.add_theme_stylebox_override("normal", box)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	label.reset_size()
+	return label
+
+
+func _dismiss(label: Label, after: float) -> void:
+	var tween := label.create_tween()
+	tween.tween_interval(after)
+	tween.tween_property(label, "modulate:a", 0.0, 0.3)
+	tween.tween_callback(label.queue_free)
 
 
 func _animate_slide(id: int, from: Vector2, seconds: float) -> void:
@@ -310,9 +410,18 @@ func _draw() -> void:
 		_text(str(battle.s.base_hp[side]), rect.position + Vector2(0, 66), rect.size.x, 30, Color.WHITE)
 		if Battle.BASES[side] in attacks:
 			draw_rect(rect, Color.WHITE, false, 4)
+		if _base_flash[side] > 0:
+			draw_rect(rect.grow(-6), Color(1, 1, 1, _base_flash[side] * 0.7))
+			draw_rect(rect.grow(8 * (1 - _base_flash[side])), Color(GOLD, _base_flash[side]), false, 6)
 
 	for p in battle.s.pieces:
 		_draw_piece(p)
+	for ghost in _ghosts:
+		_draw_ghost(ghost)
+	_draw_trail()
+	if _selected_piece >= 0 and battle.s.active == Battle.PLAYER:
+		_draw_attack_spots(battle.piece_by_id(_selected_piece), moves)
+	_draw_previews(attacks)
 	if not _shown_piece().is_empty():
 		_draw_details(_shown_piece())
 	for i in battle.s.hand[Battle.PLAYER].size():
@@ -332,6 +441,8 @@ func _draw() -> void:
 
 func _draw_piece(p: Dictionary) -> void:
 	var center: Vector2 = _tile_rect(p.pos).get_center() + _slide.get(p.id, Vector2.ZERO)
+	var flash: float = _flash.get(p.id, 0.0)
+	center.x += sin(flash * 30) * 6 * flash
 	var c: Dictionary = Cards.ALL[p.card]
 	var color := _side_color(p.owner)
 	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER and not _can_act(p):
@@ -344,14 +455,112 @@ func _draw_piece(p: Dictionary) -> void:
 		draw_circle(center + Vector2(28, -28), 9, Color(0.9, 0.1, 0.1))
 	if p.id == _selected_piece:
 		draw_arc(center, 41, 0, TAU, 40, Color.WHITE, 4)
-	_text(c.name, center + Vector2(-42, -6), 84, 15, Color.WHITE)
+	_text(c.name, center + Vector2(-42, 0), 84, 15, Color.WHITE)
 	if p.merged:
 		_draw_star(center + Vector2(-28, -28), 14)
+	if p.get("new", false) and p.owner == Battle.PLAYER:
+		_text("Zz", center + Vector2(12, -22), 32, 18, Color.WHITE)
 	if _selected_card >= 0 and p.owner == Battle.PLAYER and not p.merged:
 		var card: String = battle.s.hand[Battle.PLAYER][_selected_card]
 		if p.card == card and battle.would_merge(card, Battle.PLAYER):
 			draw_arc(center, 42, 0, TAU, 40, GOLD, 5)
-	_text("%d / %d" % [Cards.attack(p.card, p.merged), p.hp], center + Vector2(-42, 18), 84, 20, Color.WHITE)
+	var max_health := Cards.health(p.card, p.merged)
+	if p.hp < max_health:
+		var bar := Rect2(center + Vector2(-24, 5), Vector2(48, 6))
+		draw_rect(bar.grow(1), Color.BLACK)
+		draw_rect(bar, HURT)
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.hp / max_health, bar.size.y)), GREEN)
+	_draw_stat(center + Vector2(-23, 25), Cards.attack(p.card, p.merged), ORANGE)
+	_draw_stat(center + Vector2(23, 25), p.hp, HEALTHY if p.hp == max_health else HURT)
+	if flash > 0:
+		draw_circle(center, 38, Color(1, 1, 1, flash * 0.75))
+
+
+func _draw_stat(center: Vector2, value: int, color: Color) -> void:
+	draw_circle(center, 15, Color.BLACK)
+	draw_circle(center, 13, color)
+	_text(str(value), center + Vector2(-15, 7), 30, 19, Color.WHITE)
+
+
+## A destroyed piece shrinks and fades, crossed out.
+func _draw_ghost(ghost: Dictionary) -> void:
+	var center: Vector2 = _tile_rect(ghost.piece.pos).get_center()
+	var left: float = ghost.left
+	draw_circle(center, 38 * (0.4 + 0.6 * left), Color(_side_color(ghost.piece.owner), left))
+	_draw_cross(center, 26, Color(1, 1, 1, left))
+
+
+func _draw_cross(center: Vector2, radius: float, color: Color) -> void:
+	for corner in [Vector2(radius, radius), Vector2(radius, -radius)]:
+		draw_line(center - corner, center + corner, color, 7)
+
+
+## Arrows for where the enemy moved and what it attacked, a ring around what it
+## placed, and a cross, in its owner's colour, where a piece was destroyed.
+func _draw_trail() -> void:
+	for e in _trail:
+		match e.type:
+			"move":
+				var from: Vector2 = _tile_rect(e.from).get_center()
+				draw_arc(from, 30, 0, TAU, 32, Color(RED, 0.8), 3)
+				_draw_arrow(from, _tile_rect(e.to).get_center(), 30, Color(RED, 0.8), 6)
+			"attack":
+				_draw_arrow(_tile_rect(e.from).get_center(), _tile_rect(e.tile).get_center(), 22,
+					Color(1.0, 0.75, 0.2), 10)
+			"place", "spell":
+				var rect := _tile_rect(e.tile).grow(2)
+				draw_rect(rect, Color(GOLD, 0.9), false, 4)
+				var word: String = "NEW" if e.type == "place" else ("HIT" if e.effect == "damage" else "HEAL")
+				_draw_pill(Vector2(rect.get_center().x, rect.position.y + 4), word, Color(0.45, 0.32, 0.02), 15)
+			"lost":
+				_draw_cross(_tile_rect(e.tile).get_center(), 18, Color(_side_color(e.side), 0.9))
+
+
+## An arrow that starts and stops `gap` short of the tile centres.
+func _draw_arrow(from: Vector2, to: Vector2, gap: float, color: Color, width: float) -> void:
+	var direction := (to - from).normalized()
+	var start := from + direction * gap
+	var tip := to - direction * gap
+	var base := tip - direction * width * 2.2
+	var side := direction.orthogonal() * width * 1.5
+	draw_line(start, base, color, width)
+	draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), color)
+
+
+## Marks the tiles from which the selected piece could attack after moving.
+func _draw_attack_spots(p: Dictionary, moves: Array[Vector2i]) -> void:
+	for tile in moves:
+		if not battle.attack_targets(p, tile).is_empty():
+			var at := _tile_rect(tile).position + Vector2(71, 15)
+			draw_circle(at, 11, Color.WHITE)
+			draw_circle(at, 9, Color(0.9, 0.1, 0.1))
+
+
+## On every red tile, what would happen: the damage done, and the damage taken.
+func _draw_previews(attacks: Array[Vector2i]) -> void:
+	for tile in attacks:
+		var center := _tile_rect(tile).get_center()
+		var top := center + Vector2(0, -31)
+		if _selected_card >= 0:
+			var amount: int = Cards.ALL[battle.s.hand[Battle.PLAYER][_selected_card]].amount
+			_draw_pill(top, "KO" if battle.piece_at(tile).hp <= amount else "-%d" % amount, HURT, 22)
+			continue
+		var outcome := battle.attack_outcome(battle.piece_by_id(_selected_piece), tile)
+		if tile == Battle.BASES[Battle.ENEMY]:
+			_draw_pill(top, "WIN!" if outcome.kills else "-%d" % outcome.damage, HURT, 22)
+			continue
+		_draw_pill(top, "KO" if outcome.kills else "-%d" % outcome.damage, HURT, 22)
+		if outcome.taken > 0:
+			_draw_pill(center + Vector2(0, -7), "you KO" if outcome.dies else "you -%d" % outcome.taken,
+				Color(0.08, 0.20, 0.45), 17)
+
+
+func _draw_pill(center: Vector2, text: String, color: Color, font_size: int) -> void:
+	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 14
+	var rect := Rect2(center - Vector2(width, font_size + 5) / 2, Vector2(width, font_size + 5))
+	draw_rect(rect, color)
+	draw_rect(rect, Color.WHITE, false, 2)
+	_text(text, Vector2(rect.position.x, center.y + font_size * 0.36), width, font_size, Color.WHITE)
 
 
 func _draw_details(p: Dictionary) -> void:
