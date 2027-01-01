@@ -4,7 +4,7 @@ Build a deck, place its pieces on a small board, and outsmart a computer opponen
 
 ## Agreed
 
-- One player against the computer. PC first, Steam later.
+- One player against the computer. Android phone first, PC and Steam later.
 - No stress: no timers. Simple to play, hard to master.
 - One battle takes 3 to 15 minutes.
 - Energy starts low and grows every turn of a battle.
@@ -16,14 +16,35 @@ Build a deck, place its pieces on a small board, and outsmart a computer opponen
 - Everything is saved after each action, so you can quit mid-battle and continue exactly there.
 - Placeholder graphics and simple animations for now.
 
-## Build order
+## First complete version
 
-1. **One battle:** board, cards, simple opponent, saving *(done)*
-2. **Merging during battle** *(first version done)*, maybe more ranks later
-3. **Themed sets** that strengthen each other
-4. **Around the battle:** menu, collection, maybe a shop *(to be designed together)*
+Goal: a friend can play it five times without any explanation.
 
-Later idea: challenge events made of several battles.
+**Decided**
+
+- Two ready-made decks that play differently. A third can follow once two are fun.
+- Players cannot build their own deck yet.
+- The reason to keep playing is beating higher difficulties. Unlocking cards comes later.
+- It runs on an Android phone first. PC is needed later for Steam.
+- The game stays a Godot project. "Easy to open" means exporting it, so players do not need Godot.
+
+**Must have, in suggested build order**
+
+1. Easy to open, without importing into Godot (Android app suggested, not tried yet)
+2. Three difficulty levels
+3. Two decks (themes still to be chosen together)
+4. Choosing a deck and difficulty before a battle, and a collection screen to look at all cards
+5. A short tutorial battle instead of the help text, simple sounds and better animations
+
+**Nice to have:** building your own deck, unlocking cards by winning, win statistics.
+
+**Later:** shop, story, final art and music, challenge events made of several battles, the Steam release.
+
+## Done so far
+
+- One battle with board, cards, computer opponent and saving
+- Merging during battle (more ranks are possible later)
+- Mulligan, and piece details when tapped
 
 ## First version of the rules (all open to change)
 
