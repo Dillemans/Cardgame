@@ -36,6 +36,8 @@ var _hover := Vector2i(-1, -1)
 ## While a piece slides, its distance from its real tile, by piece id.
 var _slide := {}
 var _log_lines: Array[String] = []
+## The background task in which the enemy is thinking, or -1.
+var _thinking := -1
 var _font := ThemeDB.fallback_font
 var _end_button: Button
 var _mulligan_button: Button
@@ -134,8 +136,22 @@ func _run_enemy_turn() -> void:
 		var pause := create_tween()
 		pause.tween_interval(seconds_per_enemy_action)
 		await pause.finished
-		ComputerPlayer.act(battle)
+		# Think on a copy in the background, so that the screen keeps moving.
+		var copy := Battle.from_data(battle.to_data())
+		var decision := []
+		_thinking = WorkerThreadPool.add_task(func(): decision.append(ComputerPlayer.choose(copy)))
+		while not WorkerThreadPool.is_task_completed(_thinking):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(_thinking)
+		_thinking = -1
+		ComputerPlayer.perform(battle, decision[0])
 		_after_action()
+
+
+func _exit_tree() -> void:
+	if _thinking >= 0:
+		WorkerThreadPool.wait_for_task_completion(_thinking)
+		_thinking = -1
 
 
 # --- After every action: save, then show what happened ---
@@ -199,11 +215,12 @@ func _show_result() -> void:
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var label := Label.new()
-	label.text = "You won!" if battle.s.winner == Battle.PLAYER else "You lost this one"
+	var level: String = Battle.DIFFICULTY_NAMES[battle.s.difficulty]
+	label.text = ("You won on %s!" if battle.s.winner == Battle.PLAYER else "You lost this one on %s") % level
 	label.add_theme_font_size_override("font_size", 52)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.position = Vector2(340, 220)
-	label.size = Vector2(600, 80)
+	label.position = Vector2(240, 220)
+	label.size = Vector2(800, 80)
 	add_child(label)
 	_add_button("Play again", Rect2(440, 340, 190, 60), func(): again_requested.emit())
 	_add_button("Menu", Rect2(650, 340, 190, 60), func(): menu_requested.emit())
@@ -302,7 +319,7 @@ func _draw() -> void:
 		_draw_card(i)
 
 	var s := battle.s
-	_text("Turn %d" % s.turn, Vector2(BOARD.x, 42), TILE * Battle.COLUMNS, 24, Color.WHITE)
+	_text("Turn %d  -  %s" % [s.turn, Battle.DIFFICULTY_NAMES[s.difficulty]], Vector2(BOARD.x, 42), TILE * Battle.COLUMNS, 24, Color.WHITE)
 	_text("Energy", Vector2(20, 590), 120, 20, GOLD)
 	# During the enemy turn this shows what the player has left, which is unused.
 	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 640), 120, 48, GOLD)
