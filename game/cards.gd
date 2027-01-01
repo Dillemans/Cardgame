@@ -1,5 +1,6 @@
 class_name Cards
 ## All cards in the game. Change the numbers here to rebalance.
+## The short ids are for the code and the saves; players only see the names.
 ##
 ## Pieces: cost, attack, health, range (1 = neighbouring tiles), steps, and move:
 ##   "walk"     - up, down, left, right; cannot pass through pieces
@@ -12,24 +13,24 @@ class_name Cards
 ##   "web"        - enemy pieces cannot move on their next turn
 
 const ALL := {
-	"scout": {"name": "Scout", "cost": 1, "attack": 1, "health": 2, "range": 1, "move": "walk", "steps": 3},
-	"soldier": {"name": "Soldier", "cost": 2, "attack": 2, "health": 4, "range": 1, "move": "walk", "steps": 2},
-	"dancer": {"name": "Dancer", "cost": 2, "attack": 3, "health": 2, "range": 1, "move": "diagonal", "steps": 3},
-	"archer": {"name": "Archer", "cost": 3, "attack": 2, "health": 3, "range": 2, "move": "walk", "steps": 1},
-	"guard": {"name": "Guard", "cost": 3, "attack": 1, "health": 8, "range": 1, "move": "walk", "steps": 1},
-	"knight": {"name": "Knight", "cost": 4, "attack": 4, "health": 4, "range": 1, "move": "leap", "steps": 2},
-	"giant": {"name": "Giant", "cost": 6, "attack": 6, "health": 9, "range": 1, "move": "walk", "steps": 1},
-	# The Swarm: cheap and fragile, strong once merged.
-	"rat": {"name": "Rat", "cost": 1, "attack": 2, "health": 1, "range": 1, "move": "walk", "steps": 2},
-	"wasp": {"name": "Wasp", "cost": 1, "attack": 1, "health": 1, "range": 1, "move": "diagonal", "steps": 3},
-	"spitter": {"name": "Spitter", "cost": 2, "attack": 1, "health": 2, "range": 2, "move": "walk", "steps": 2},
-	"beetle": {"name": "Beetle", "cost": 2, "attack": 1, "health": 4, "range": 1, "move": "walk", "steps": 2},
-	"queen": {"name": "Queen", "cost": 4, "attack": 4, "health": 7, "range": 1, "move": "walk", "steps": 1},
-	"strike": {"name": "Strike", "cost": 2, "effect": "damage", "amount": 3},
-	"mend": {"name": "Mend", "cost": 1, "effect": "heal", "amount": 3},
+	"scout": {"name": "Fleetfoot", "cost": 1, "attack": 1, "health": 2, "range": 1, "move": "walk", "steps": 3},
+	"soldier": {"name": "Oathblade", "cost": 2, "attack": 2, "health": 4, "range": 1, "move": "walk", "steps": 2},
+	"dancer": {"name": "Crossblade", "cost": 2, "attack": 3, "health": 2, "range": 1, "move": "diagonal", "steps": 3},
+	"archer": {"name": "Longshot", "cost": 3, "attack": 2, "health": 3, "range": 2, "move": "walk", "steps": 1},
+	"guard": {"name": "Bulwark", "cost": 3, "attack": 1, "health": 8, "range": 1, "move": "walk", "steps": 1},
+	"knight": {"name": "Skylancer", "cost": 4, "attack": 4, "health": 4, "range": 1, "move": "leap", "steps": 2},
+	"giant": {"name": "Stonefist", "cost": 6, "attack": 6, "health": 9, "range": 1, "move": "walk", "steps": 1},
+	# The Hive: cheap and fragile, strong once merged.
+	"rat": {"name": "Gnasher", "cost": 1, "attack": 2, "health": 1, "range": 1, "move": "walk", "steps": 2},
+	"wasp": {"name": "Stinger", "cost": 1, "attack": 1, "health": 1, "range": 1, "move": "diagonal", "steps": 3},
+	"spitter": {"name": "Acidmaw", "cost": 2, "attack": 1, "health": 2, "range": 2, "move": "walk", "steps": 2},
+	"beetle": {"name": "Shellback", "cost": 2, "attack": 1, "health": 4, "range": 1, "move": "walk", "steps": 2},
+	"queen": {"name": "Hive Queen", "cost": 4, "attack": 4, "health": 7, "range": 1, "move": "walk", "steps": 1},
+	"strike": {"name": "Thunderbolt", "cost": 2, "effect": "damage", "amount": 3},
+	"mend": {"name": "Second Wind", "cost": 1, "effect": "heal", "amount": 3},
 	# Spells that hit the whole enemy side.
-	"shockwave": {"name": "Shockwave", "cost": 7, "effect": "damage_all", "amount": 3},
-	"web": {"name": "Web", "cost": 2, "effect": "web"},
+	"shockwave": {"name": "Groundquake", "cost": 7, "effect": "damage_all", "amount": 3},
+	"web": {"name": "Snare Web", "cost": 2, "effect": "web"},
 }
 
 ## No piece reaches further than this. Keep it up to date with the list above.
@@ -43,13 +44,13 @@ const MERGED_EXTRA_STEPS := 1
 
 ## The decks that can be picked before a battle, in the order they are shown.
 const DECKS := {
-	"starter": {"name": "Starter", "about": "A bit of everything.", "cards": [
+	"starter": {"name": "Vanguard", "about": "Champions for every task", "cards": [
 		"scout", "scout", "scout", "soldier", "soldier", "soldier",
 		"dancer", "dancer", "dancer", "archer", "archer", "archer",
 		"guard", "guard", "guard", "knight", "giant",
 		"strike", "shockwave", "mend",
 	]},
-	"swarm": {"name": "Swarm", "about": "Many cheap, fragile pieces. Merge them to hit hard.", "cards": [
+	"swarm": {"name": "The Hive", "about": "Cheap and fragile, deadly when merged", "cards": [
 		"rat", "rat", "rat", "rat", "wasp", "wasp", "wasp", "wasp",
 		"spitter", "spitter", "spitter", "beetle", "beetle", "beetle", "queen", "queen",
 		"strike", "strike", "mend", "web",
