@@ -1,0 +1,284 @@
+class_name Battle
+extends RefCounted
+## The rules of one battle. Knows nothing about graphics.
+## Everything that must survive quitting lives in `s`.
+
+const COLUMNS := 7
+const ROWS := 5
+const BASES := [Vector2i(0, 2), Vector2i(6, 2)]
+const WELLS := [Vector2i(3, 0), Vector2i(3, 2), Vector2i(3, 4)]
+const BASE_HEALTH := 20
+const START_ENERGY := 2
+const MAX_ENERGY := 8
+const HAND_SIZE := 5
+## Going first is a big advantage, so the enemy gets extra energy early on.
+## With 2 extra for 2 turns, computer against computer comes out even.
+const SECOND_SIDE_BONUS := 2
+const SECOND_SIDE_BONUS_TURNS := 2
+const PLAYER := 0
+const ENEMY := 1
+const NOBODY := -1
+const SAVE_VERSION := 1
+
+var s := {}
+## What just happened, for the screen to animate. Not saved.
+var events: Array[Dictionary] = []
+var _rng := RandomNumberGenerator.new()
+
+
+static func create(battle_seed: int = -1) -> Battle:
+	var b := Battle.new()
+	if battle_seed >= 0:
+		b._rng.seed = battle_seed
+	else:
+		b._rng.randomize()
+	b.s = {
+		"version": SAVE_VERSION, "turn": 1, "active": PLAYER, "winner": NOBODY, "next_id": 1,
+		"base_hp": [BASE_HEALTH, BASE_HEALTH], "energy": [0, 0],
+		"draw": [[], []], "hand": [[], []], "discard": [[], []],
+		"pieces": [], "wells": {}, "rng": 0,
+	}
+	for well in WELLS:
+		b.s.wells[well] = NOBODY
+	for side in 2:
+		b.s.draw[side] = Cards.STARTER_DECK.duplicate()
+		b._shuffle(b.s.draw[side])
+	b._start_turn()
+	return b
+
+
+static func from_data(data: Dictionary) -> Battle:
+	var b := Battle.new()
+	b.s = data.duplicate(true)
+	b._rng.state = b.s.rng
+	return b
+
+
+func to_data() -> Dictionary:
+	s.rng = _rng.state
+	return s.duplicate(true)
+
+
+# --- Questions about the battle ---
+
+func is_over() -> bool:
+	return s.winner != NOBODY
+
+
+func piece_at(tile: Vector2i) -> Dictionary:
+	for p in s.pieces:
+		if p.pos == tile:
+			return p
+	return {}
+
+
+func piece_by_id(id: int) -> Dictionary:
+	for p in s.pieces:
+		if p.id == id:
+			return p
+	return {}
+
+
+func on_board(tile: Vector2i) -> bool:
+	return tile.x >= 0 and tile.y >= 0 and tile.x < COLUMNS and tile.y < ROWS
+
+
+func is_empty(tile: Vector2i) -> bool:
+	return on_board(tile) and tile not in BASES and piece_at(tile).is_empty()
+
+
+static func distance(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+func energy_income(side: int) -> int:
+	var bonus := SECOND_SIDE_BONUS if side == ENEMY and s.turn <= SECOND_SIDE_BONUS_TURNS else 0
+	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + s.wells.values().count(side) + bonus
+
+
+## Tiles where the active side may use this card from its hand.
+func card_targets(card: String) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var side: int = s.active
+	if is_over() or Cards.ALL[card].cost > s.energy[side]:
+		return result
+	if Cards.is_piece(card):
+		for x in ([0, 1] if side == PLAYER else [COLUMNS - 1, COLUMNS - 2]):
+			for y in ROWS:
+				if is_empty(Vector2i(x, y)):
+					result.append(Vector2i(x, y))
+		return result
+	for p in s.pieces:
+		if Cards.ALL[card].effect == "damage":
+			if p.owner != side:
+				result.append(p.pos)
+		elif p.owner == side and p.hp < Cards.ALL[p.card].health:
+			result.append(p.pos)
+	return result
+
+
+func move_targets(p: Dictionary) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if is_over() or p.owner != s.active or p.moved or p.attacked:
+		return result
+	var c: Dictionary = Cards.ALL[p.card]
+	match c.move:
+		"walk":
+			var frontier: Array[Vector2i] = [p.pos]
+			for step in c.steps:
+				var next: Array[Vector2i] = []
+				for from in frontier:
+					for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+						var to: Vector2i = from + dir
+						if is_empty(to) and to not in result:
+							result.append(to)
+							next.append(to)
+				frontier = next
+		"diagonal":
+			for dir in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+				for step in range(1, c.steps + 1):
+					var to: Vector2i = p.pos + dir * step
+					if not is_empty(to):
+						break
+					result.append(to)
+		"leap":
+			for x in COLUMNS:
+				for y in ROWS:
+					var to := Vector2i(x, y)
+					if is_empty(to) and distance(p.pos, to) <= c.steps:
+						result.append(to)
+	return result
+
+
+## Enemy tiles this piece can hit, optionally imagined from another tile.
+func attack_targets(p: Dictionary, from: Vector2i = Vector2i(-1, -1)) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if is_over() or p.owner != s.active or p.attacked:
+		return result
+	if from.x < 0:
+		from = p.pos
+	var reach: int = Cards.ALL[p.card].range
+	for other in s.pieces:
+		if other.owner != p.owner and distance(from, other.pos) <= reach:
+			result.append(other.pos)
+	if distance(from, BASES[1 - p.owner]) <= reach:
+		result.append(BASES[1 - p.owner])
+	return result
+
+
+# --- Actions. Each returns false and changes nothing if it is not allowed. ---
+
+func play_card(hand_index: int, tile: Vector2i) -> bool:
+	var side: int = s.active
+	if hand_index < 0 or hand_index >= s.hand[side].size():
+		return false
+	var card: String = s.hand[side][hand_index]
+	if tile not in card_targets(card):
+		return false
+	s.energy[side] -= Cards.ALL[card].cost
+	s.hand[side].remove_at(hand_index)
+	_log(side, "played %s" % Cards.ALL[card].name)
+	if Cards.is_piece(card):
+		# "moved" and "attacked" start true: a new piece acts from the next turn.
+		s.pieces.append({
+			"id": s.next_id, "card": card, "owner": side, "pos": tile,
+			"hp": Cards.ALL[card].health, "moved": true, "attacked": true,
+		})
+		s.next_id += 1
+		return true
+	s.discard[side].append(card)
+	var target := piece_at(tile)
+	if Cards.ALL[card].effect == "damage":
+		_damage_piece(target, Cards.ALL[card].amount)
+	else:
+		var healed := mini(Cards.ALL[card].amount, Cards.ALL[target.card].health - target.hp)
+		target.hp += healed
+		events.append({"type": "number", "tile": tile, "text": "+%d" % healed})
+	return true
+
+
+func move_piece(id: int, tile: Vector2i) -> bool:
+	var p := piece_by_id(id)
+	if p.is_empty() or tile not in move_targets(p):
+		return false
+	events.append({"type": "move", "id": id, "from": p.pos})
+	p.pos = tile
+	p.moved = true
+	if s.wells.has(tile) and s.wells[tile] != p.owner:
+		s.wells[tile] = p.owner
+		_log(p.owner, "captured a resource tile")
+	return true
+
+
+func attack(id: int, tile: Vector2i) -> bool:
+	var p := piece_by_id(id)
+	if p.is_empty() or tile not in attack_targets(p):
+		return false
+	p.attacked = true
+	var power: int = Cards.ALL[p.card].attack
+	events.append({"type": "attack", "id": id, "tile": tile})
+	if tile == BASES[1 - p.owner]:
+		s.base_hp[1 - p.owner] = maxi(0, s.base_hp[1 - p.owner] - power)
+		events.append({"type": "number", "tile": tile, "text": "-%d" % power})
+		_log(p.owner, "hit the base with %s for %d" % [Cards.ALL[p.card].name, power])
+		if s.base_hp[1 - p.owner] == 0:
+			s.winner = p.owner
+		return true
+	var target := piece_at(tile)
+	_log(p.owner, "attacked %s with %s" % [Cards.ALL[target.card].name, Cards.ALL[p.card].name])
+	_damage_piece(target, power)
+	if target.hp > 0 and distance(p.pos, tile) <= Cards.ALL[target.card].range:
+		_damage_piece(p, Cards.ALL[target.card].attack)
+	return true
+
+
+func end_turn() -> bool:
+	if is_over():
+		return false
+	var side: int = s.active
+	s.discard[side].append_array(s.hand[side])
+	s.hand[side].clear()
+	s.active = 1 - side
+	if s.active == PLAYER:
+		s.turn += 1
+	_start_turn()
+	return true
+
+
+# --- Internal ---
+
+func _start_turn() -> void:
+	var side: int = s.active
+	s.energy[side] = energy_income(side)
+	for p in s.pieces:
+		if p.owner == side:
+			p.moved = false
+			p.attacked = false
+	for i in HAND_SIZE:
+		if s.draw[side].is_empty():
+			s.draw[side] = s.discard[side]
+			s.discard[side] = []
+			_shuffle(s.draw[side])
+		if s.draw[side].is_empty():
+			break
+		s.hand[side].append(s.draw[side].pop_back())
+
+
+func _damage_piece(p: Dictionary, amount: int) -> void:
+	p.hp -= amount
+	events.append({"type": "number", "tile": p.pos, "text": "-%d" % amount})
+	if p.hp <= 0:
+		s.discard[p.owner].append(p.card)
+		s.pieces.erase(p)
+
+
+func _shuffle(cards: Array) -> void:
+	for i in range(cards.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var swap = cards[i]
+		cards[i] = cards[j]
+		cards[j] = swap
+
+
+func _log(side: int, text: String) -> void:
+	events.append({"type": "log", "text": ("You " if side == PLAYER else "Enemy ") + text})
