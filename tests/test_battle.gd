@@ -222,10 +222,10 @@ func test_screens_load() -> void:
 
 
 func test_difficulty() -> void:
-	for level in 3:
+	for level in Battle.DIFFICULTY_NAMES.size():
 		var b := Battle.create(1, level)
 		b.end_turn()
-		check(b.s.energy[1] == (2 if level == Battle.Difficulty.EASY else 4), "early energy on level %d" % level)
+		check(b.s.energy[1] == [2, 4, 4, 5][level], "early energy on level %d" % level)
 	# Hard must decide the same whatever the player holds or anyone will draw.
 	var b := Battle.create(5, Battle.Difficulty.HARD)
 	for i in 400:
