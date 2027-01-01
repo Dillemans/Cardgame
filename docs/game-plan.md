@@ -1,4 +1,6 @@
-# Game plan
+# Game plan (temporary)
+
+> **This plan is temporary.** It is a starting point, not a final design. Everything in it, including what is listed as agreed or decided, can change as we play and learn. We will improve it together when we are ready. Until then, use it as the current direction, and discuss changes before making them.
 
 Build a deck, place its pieces on a small board, and outsmart a computer opponent at your own pace.
 
