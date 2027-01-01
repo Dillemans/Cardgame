@@ -16,9 +16,11 @@ func _init() -> void:
 	test_effects()
 	test_blocking()
 	test_merging()
+	test_mulligan()
+	test_screens_load()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 9, "only %d of 9 tests reached their end" % finished)
+	check(finished == 11, "only %d of 11 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -181,6 +183,38 @@ func test_merging() -> void:
 	p.attacked = false
 	b.attack(p.id, guard.pos)
 	check(b.s.discard[0].count("soldier") == 3, "destroyed merged piece returns three cards")
+	finished += 1
+
+
+func test_mulligan() -> void:
+	var b := Battle.create(1)
+	var before: Array = b.s.hand[0].duplicate()
+	check(b.mulligan(), "can redraw the opening hand")
+	check(b.s.hand[0].size() == 5 and b.s.draw[0].size() == 15, "new hand of five, no cards lost")
+	check(b.s.hand[0] != before, "the hand changed")
+	check(b.s.energy[0] == 2, "redrawing costs no energy")
+	check(not b.mulligan(), "only one redraw")
+	b.end_turn()
+	check(b.s.energy[1] == 5, "opponent gets 1 extra energy")
+	b.end_turn()
+	check(not b.can_mulligan(), "no redraw after turn 1")
+	b.end_turn()
+	check(b.s.energy[1] == 5, "the extra energy is given only once (turn 2 is 3 + 2)")
+	b = Battle.create(1)
+	b.s.hand[0][0] = "scout"
+	b.play_card(0, Vector2i(0, 0))
+	check(not b.can_mulligan(), "no redraw after playing a card")
+	var old := Battle.create(1).to_data()
+	old.erase("mulligan_used")
+	old.erase("extra_energy")
+	check(Battle.from_data(old).end_turn(), "battles saved by version 8 still work")
+	finished += 1
+
+
+func test_screens_load() -> void:
+	for path in ["res://game/main.gd", "res://game/battle_view.gd"]:
+		var script: GDScript = load(path)
+		check(script != null and script.can_instantiate(), "%s has an error" % path)
 	finished += 1
 
 

@@ -30,6 +30,7 @@ Later idea: challenge events made of several battles.
 - The board is 7 by 5 tiles. Each base has 20 health.
 - You have 2 energy on turn 1, then 1 more each turn, up to 8. Resource tiles can add more. Unused energy is lost.
 - You draw 5 cards each turn and discard what is left at the end.
+- On turn 1, before playing anything, you can draw a new hand once. The opponent then gets 1 extra energy on its next turn. The computer may do the same, and does so if it cannot afford any piece.
 - Pieces are placed in the two columns on your own side and can act from the next turn.
 - Each turn a piece can move once and then attack once. Attacking ends its turn.
 - When pieces fight, both deal their damage at the same moment, even if one or both are destroyed. Only a ranged piece attacking from a distance its target cannot reach avoids being hit. Later, abilities may change this.
