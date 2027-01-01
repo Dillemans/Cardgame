@@ -34,8 +34,8 @@ Goal: a friend can play it five times without any explanation.
 
 1. Easy to open, without importing into Godot (Android app suggested, not tried yet)
 2. Difficulty levels: Easy, Normal, Hard and Expert *(first version done)*
-3. Two decks (themes still to be chosen together)
-4. Choosing a deck and difficulty before a battle, and a collection screen to look at all cards
+3. Two decks: Starter and Swarm *(first version done)*
+4. Choosing a deck and difficulty before a battle *(done)*, and a collection screen to look at all cards
 5. A short tutorial battle instead of the help text, simple sounds and better animations
 
 **Nice to have:** building your own deck, unlocking cards by winning, win statistics.
@@ -60,9 +60,11 @@ Goal: a friend can play it five times without any explanation.
 - Resource tiles open on turn 3. From then on a tile gives 1 energy right away when a piece steps on it, and 1 again at the start of each turn a piece is still there. Nobody owns a tile, and each tile pays at most once per turn. This rewards daring moves with cheap pieces.
 - Ranged pieces shoot only in straight or diagonal lines. They shoot over their own side's pieces, but enemy pieces block the shot.
 - When you place the third copy of a piece while two are on the board, they merge into one piece where the third was placed, so strength cannot jump forward. It is stronger than the three together: their combined attack plus 1, combined health plus 2, 1 extra step, and full health, and can act from the next turn. When destroyed, all three cards go to the discard pile. Merged pieces do not merge again.
-- The deck has three of each basic piece, one Knight, one Giant and three effects.
+- A deck has 20 cards. Before a battle you pick Starter or Swarm.
+- Starter has three of each basic piece, one Knight, one Giant and three effects, one of them Shockwave: 3 damage to every enemy piece.
+- Swarm has cheap, fragile pieces that merge often: Rats, Wasps, Spitters, Beetles, two Queens and four effects, one of them Web: enemy pieces cannot move next turn.
 - A destroyed piece goes to your discard pile, so you can draw it again.
-- The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
+- The computer follows the same rules and picks one of the decks at random. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
 - On Easy and Normal the computer judges each action by itself.
 - On Hard it tries out its best options and your possible reply, and fights for the board before it goes for the base.
 - On Expert it also combines pieces for clean kills, steals resource tiles, and expects you to do the same. It gets no more energy than on Normal and Hard: it should win by being smart.

@@ -16,6 +16,8 @@ const GREEN := Color(0.45, 0.85, 0.50)
 const ORANGE := Color(0.80, 0.45, 0.10)
 const HEALTHY := Color(0.16, 0.52, 0.28)
 const HURT := Color(0.70, 0.12, 0.14)
+## What the board says where the enemy cast a spell.
+const SPELL_WORDS := {"damage": "HIT", "heal": "HEAL", "damage_all": "HIT ALL", "web": "WEB"}
 const HELP := "Goal: destroy the red base.
 
 Tap a card or piece, then a green tile to place or move, or a red tile to attack.
@@ -373,7 +375,7 @@ func _draw() -> void:
 	if battle.s.active == Battle.PLAYER:
 		if _selected_card >= 0:
 			var card: String = battle.s.hand[Battle.PLAYER][_selected_card]
-			if Cards.ALL[card].get("effect") == "damage":
+			if Cards.ALL[card].get("effect", "heal") != "heal":
 				attacks = battle.card_targets(card)
 			else:
 				moves = battle.card_targets(card)
@@ -432,6 +434,8 @@ func _draw() -> void:
 	_text("Energy", Vector2(20, 590), 120, 20, GOLD)
 	# During the enemy turn this shows what the player has left, which is unused.
 	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 640), 120, 48, GOLD)
+	_text("Your deck: %s" % Cards.DECKS[s.decks[Battle.PLAYER]].name, Vector2(BOARD.x, 546), TILE * 3, 16, BLUE)
+	_text("Enemy deck: %s" % Cards.DECKS[s.decks[Battle.ENEMY]].name, Vector2(BOARD.x + TILE * 4, 546), TILE * 3, 16, RED)
 	var tiles := battle.next_turn_tile_energy()
 	_text("Next turn: %d" % battle.next_turn_energy(), Vector2(10, 672), 140, 17, Color.WHITE)
 	if tiles > 0:
@@ -455,6 +459,12 @@ func _draw_piece(p: Dictionary) -> void:
 		draw_circle(center + Vector2(28, -28), 9, Color(0.9, 0.1, 0.1))
 	if p.id == _selected_piece:
 		draw_arc(center, 41, 0, TAU, 40, Color.WHITE, 4)
+	# Stuck in a web: a few threads across the piece.
+	if p.get("stuck", false):
+		for i in 3:
+			var spoke := Vector2.RIGHT.rotated(i * PI / 3) * 40
+			draw_line(center - spoke, center + spoke, Color(1, 1, 1, 0.45), 2)
+		draw_arc(center, 24, 0, TAU, 24, Color(1, 1, 1, 0.45), 2)
 	_text(c.name, center + Vector2(-42, 0), 84, 15, Color.WHITE)
 	if p.merged:
 		_draw_star(center + Vector2(-28, -28), 14)
@@ -510,7 +520,7 @@ func _draw_trail() -> void:
 			"place", "spell":
 				var rect := _tile_rect(e.tile).grow(2)
 				draw_rect(rect, Color(GOLD, 0.9), false, 4)
-				var word: String = "NEW" if e.type == "place" else ("HIT" if e.effect == "damage" else "HEAL")
+				var word: String = "NEW" if e.type == "place" else SPELL_WORDS[e.effect]
 				_draw_pill(Vector2(rect.get_center().x, rect.position.y + 4), word, Color(0.45, 0.32, 0.02), 15)
 			"lost":
 				_draw_cross(_tile_rect(e.tile).get_center(), 18, Color(_side_color(e.side), 0.9))
@@ -542,7 +552,11 @@ func _draw_previews(attacks: Array[Vector2i]) -> void:
 		var center := _tile_rect(tile).get_center()
 		var top := center + Vector2(0, -31)
 		if _selected_card >= 0:
-			var amount: int = Cards.ALL[battle.s.hand[Battle.PLAYER][_selected_card]].amount
+			var spell: Dictionary = Cards.ALL[battle.s.hand[Battle.PLAYER][_selected_card]]
+			if spell.effect == "web":
+				_draw_pill(top, "WEB", HURT, 22)
+				continue
+			var amount: int = spell.amount
 			_draw_pill(top, "KO" if battle.piece_at(tile).hp <= amount else "-%d" % amount, HURT, 22)
 			continue
 		var outcome := battle.attack_outcome(battle.piece_by_id(_selected_piece), tile)
@@ -594,6 +608,8 @@ func _draw_details(p: Dictionary) -> void:
 		_text_left(rows[i][0], Vector2(left, 256 + i * 36), 18, Color.LIGHT_GRAY)
 		_text_left(rows[i][1], Vector2(left + 110, 256 + i * 36), 20, Color.WHITE)
 
+	if p.get("stuck", false):
+		_text_left("Stuck in a web", Vector2(left, 444), 18, Color.WHITE)
 	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER:
 		var can_move := not battle.move_targets(p).is_empty()
 		var can_attack := not battle.attack_targets(p).is_empty()

@@ -308,8 +308,31 @@ static func _card_actions(b: Battle) -> Array[Dictionary]:
 					value = _worth(p) * 3.0
 				elif c.effect == "heal" and Cards.health(p.card, p.merged) - p.hp >= c.amount:
 					value = 3.0
+				elif c.effect == "damage_all":
+					value = _area_value(b, c.amount)
+				elif c.effect == "web":
+					value = 2.0 * b.s.pieces.filter(func(o): return o.owner != b.s.active).size()
 			actions.append({"do": "play", "index": i, "tile": tile, "value": value})
+			# These do the same whichever enemy piece is picked.
+			if c.get("effect") in ["damage_all", "web"]:
+				break
 	return actions
+
+
+## Not worth a card unless it destroys something or hits at least three pieces.
+static func _area_value(b: Battle, amount: int) -> float:
+	var value := 0.0
+	var hit := 0
+	var kills := 0
+	for p in b.s.pieces:
+		if p.owner != b.s.active:
+			hit += 1
+			if p.hp <= amount:
+				kills += 1
+				value += _worth(p) * 3.0
+			else:
+				value += amount * 1.0
+	return value if kills > 0 or hit >= 3 else 0.0
 
 
 static func _nearest_goal(b: Battle, tile: Vector2i) -> int:
