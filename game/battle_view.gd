@@ -1,44 +1,46 @@
 class_name BattleView
 extends Control
-## Shows a battle and turns clicks into actions. All rules live in battle.gd.
+## Shows a battle and turns taps into actions. All rules live in battle.gd.
+##
+## Made for a phone held sideways. The screen stays calm: a piece shows only its
+## health, and everything else appears when you tap something.
 
 signal menu_requested
 signal again_requested
 
-const TILE := 92.0
-const BOARD := Vector2(318, 66)
-const CARD := Vector2(150, 142)
-const HAND_Y := 566.0
-const BLUE := Color(0.30, 0.56, 0.92)
-const RED := Color(0.88, 0.36, 0.34)
-const GOLD := Color(0.95, 0.78, 0.30)
-const GREEN := Color(0.45, 0.85, 0.50)
-const ORANGE := Color(0.80, 0.45, 0.10)
-const HEALTHY := Color(0.16, 0.52, 0.28)
-const HURT := Color(0.70, 0.12, 0.14)
+## The layout is designed at this size. Wider or taller screens get more space.
+const DESIGN := Vector2(1170, 540)
+## The board is drawn in perspective: the far side is smaller than the near side.
+const FAR := 1.34
+const TILE := 111.0
+const BOARD_TOP := 50.0
+const BOARD_HEIGHT := 322.0
+const CARD_WIDTH := 100.0
+const CARD_STEP := 112.0
+const DOT := Color("bfe6ff")
+const DANGER := Color("ff6a4a")
+const DONE := Color(0.5, 0.48, 0.58)
+const HEAL := Color("8effa0")
 ## What the board says where the enemy cast a spell.
-const SPELL_WORDS := {"damage": "HIT", "heal": "HEAL", "damage_all": "HIT ALL", "web": "WEB"}
-const HELP := "Goal: destroy the red base.
+const SPELL_WORDS := {"damage": "Hit", "heal": "Heal", "damage_all": "Hit all", "web": "Web"}
+const MOVE_WORDS := {"walk": "Walks %d", "diagonal": "Dashes %d diagonally", "leap": "Leaps %d"}
+const HELP := "Destroy the red castle.
 
-Tap a card or piece, then a green tile to place or move, or a red tile to attack.
+Tap a card, then a tile on your blue side.
+Tap a champion, then a blue dot to move or a red target to attack. Orange dot: you can attack from there.
+Before you attack you see what they lose in red and what you lose in blue.
 
-Orange: attack. Green: health.
-Green ring: can move.
-Red dot: can attack (on a tile: from there).
-Zz: wait a turn.
-
-Yellow tiles (turn 3+): energy.
-Three alike merge."
+Bright champions can still act. Golden wells give energy from turn 3.
+Three of the same merge into one strong champion."
 
 var battle: Battle
 var seconds_per_enemy_action := 0.6
 
 var _selected_card := -1
 var _selected_piece := -1
-## Last tapped piece of either side. Touch screens have no hovering.
+## Last tapped piece of either side: its card is shown large.
 var _inspected_piece := -1
-var _hover := Vector2i(-1, -1)
-## While a piece slides, its distance from its real tile, by piece id.
+## While a piece slides, how far it is from its real tile, in tiles, by id.
 var _slide := {}
 ## How strongly each piece that was just hit still flashes, from 1 to 0, by id.
 var _flash := {}
@@ -46,6 +48,8 @@ var _flash := {}
 var _base_flash := [0.0, 0.0]
 ## Destroyed pieces that are still fading out, each with "piece" and "left".
 var _ghosts: Array[Dictionary] = []
+## Shots and bursts of light, each with "from", "to", "color" and "left".
+var _sparks: Array[Dictionary] = []
 ## What the enemy did, kept on the board until the player does something.
 var _trail: Array[Dictionary] = []
 ## The short explanation or turn announcement that is showing, if any.
@@ -54,61 +58,143 @@ var _banner: Label
 var _log_lines: Array[String] = []
 ## The background task in which the enemy is thinking, or -1.
 var _thinking := -1
-var _font := ThemeDB.fallback_font
 var _end_button: Button
 var _mulligan_button: Button
-var _info: Label
-var _log_label: Label
+var _menu_button: Button
+var _pause: Control
+var _result: Control
 
 
 func _ready() -> void:
-	_info = _add_label(Rect2(20, 66, 280, 300))
-	_info.text = HELP
-	_log_label = _add_label(Rect2(980, 66, 285, 390))
-	_end_button = _add_button("End turn", Rect2(980, 566, 280, 104), _on_end_turn)
-	_end_button.add_theme_font_size_override("font_size", 32)
-	_mulligan_button = _add_button("New hand (once)\nEnemy gets +%d energy" % Battle.MULLIGAN_ENERGY,
-		Rect2(980, 466, 280, 84), _on_mulligan)
-	_mulligan_button.add_theme_font_size_override("font_size", 22)
-	_add_button("Menu", Rect2(20, 10, 130, 46), func(): menu_requested.emit())
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_end_button = _add_button(self, "End turn", 25, _on_end_turn)
+	_mulligan_button = _add_button(self, "New hand\nEnemy gets +%d energy" % Battle.MULLIGAN_ENERGY, 17, _on_mulligan)
+	_menu_button = _add_button(self, "Menu", 20, _show_pause)
+	resized.connect(_place_buttons)
+	_place_buttons()
 	_after_action()
 	if battle.s.active == Battle.ENEMY:
 		_run_enemy_turn()
 	elif not battle.is_over():
-		_announce("Your turn", BLUE)
+		_announce("Your turn", Look.PLAYER_GLOW)
+
+
+func _place_buttons() -> void:
+	var corner := size - Vector2(36, 32)
+	_end_button.size = Vector2(150, 70)
+	_end_button.position = corner - _end_button.size
+	_mulligan_button.size = Vector2(190, 62)
+	_mulligan_button.position = corner - Vector2(190, 146)
+	_menu_button.size = Vector2(84, 46)
+	_menu_button.position = Vector2(28, 18)
+	queue_redraw()
+
+
+# --- Where things are on the screen ---
+
+func _board_offset() -> Vector2:
+	var extra := (size - DESIGN).max(Vector2.ZERO)
+	return Vector2(extra.x / 2, extra.y * 0.45)
+
+
+## From board tiles, where (0, 0) is the far left corner, to the screen.
+func _project(at: Vector2) -> Vector2:
+	var near := _scale_at(at.y)
+	var down := (near - 1 / FAR) / (1 - 1 / FAR)
+	return _board_offset() + Vector2(DESIGN.x / 2 + (at.x - Battle.COLUMNS / 2.0) * TILE * near,
+		BOARD_TOP + down * BOARD_HEIGHT)
+
+
+## How large things are this far down the board, 1 at the near edge.
+func _scale_at(row: float) -> float:
+	return 1 / (FAR - (FAR - 1) * row / Battle.ROWS)
+
+
+func _center(tile: Vector2i) -> Vector2:
+	return _project(Vector2(tile) + Vector2(0.5, 0.5))
+
+
+func _tile_corners(tile: Vector2i, inset: float) -> PackedVector2Array:
+	var near := 1 - inset
+	var at := Vector2(tile)
+	return PackedVector2Array([_project(at + Vector2(inset, inset)), _project(at + Vector2(near, inset)),
+		_project(at + Vector2(near, near)), _project(at + Vector2(inset, near))])
+
+
+## The point where a piece stands.
+func _foot(at: Vector2) -> Vector2:
+	return _project(at + Vector2(0.5, 0.5)) + Vector2(0, 16 * _scale_at(at.y + 0.5))
+
+
+## The tapped tile. Pieces stand up from their tile, so they are checked first.
+func _tile_at(at: Vector2) -> Vector2i:
+	for row in range(Battle.ROWS - 1, -1, -1):
+		for column in Battle.COLUMNS:
+			var tile := Vector2i(column, row)
+			if tile not in Battle.BASES and battle.piece_at(tile).is_empty():
+				continue
+			var near := _scale_at(row + 0.5)
+			var foot := _foot(Vector2(tile))
+			if Rect2(foot - Vector2(36, 54) * near, Vector2(72, 64) * near).has_point(at):
+				return tile
+	for column in Battle.COLUMNS:
+		for row in Battle.ROWS:
+			if Geometry2D.is_point_in_polygon(at, _tile_corners(Vector2i(column, row), 0)):
+				return Vector2i(column, row)
+	return Vector2i(-1, -1)
+
+
+func _card_center(i: int) -> Vector2:
+	var middle: float = (battle.s.hand[Battle.PLAYER].size() - 1) / 2.0
+	var lift := 14.0 if i == _selected_card else 0.0
+	return Vector2(size.x / 2 + (i - middle) * CARD_STEP, size.y - 76 + pow(i - middle, 2) - lift)
+
+
+func _card_rect(i: int) -> Rect2:
+	var card_size := Vector2(CARD_STEP, CARD_WIDTH * 1.4 + 14)
+	return Rect2(_card_center(i) - card_size / 2, card_size)
+
+
+func _gem_center() -> Vector2:
+	return Vector2(100, size.y - 70)
 
 
 # --- Input ---
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		_hover = _tile_at(event.position)
-		_refresh()
-	elif event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_click(event.position)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_deselect()
+			_inspected_piece = -1
 			_refresh()
 
 
 func _click(at: Vector2) -> void:
-	_inspected_piece = battle.piece_at(_tile_at(at)).get("id", -1)
+	var tile := _tile_at(at)
+	_inspected_piece = battle.piece_at(tile).get("id", -1)
 	_refresh()
+	if at.distance_to(_gem_center()) < 56:
+		var wells := battle.next_turn_tile_energy()
+		_explain(_gem_center() - Vector2(0, 50), "Energy. Next turn: %d" % battle.next_turn_energy()
+			+ (" (%d from wells)" % wells if wells > 0 else ""))
+		return
 	if battle.is_over() or battle.s.active != Battle.PLAYER:
 		return
 	for i in battle.s.hand[Battle.PLAYER].size():
 		if _card_rect(i).has_point(at):
-			var was_selected: bool = _selected_card == i
+			var was_picked: bool = _selected_card == i
 			_deselect()
-			if not was_selected:
+			_inspected_piece = -1
+			if not was_picked:
 				_selected_card = i
-				_explain(_card_rect(i), battle.why_no_card(battle.s.hand[Battle.PLAYER][i]))
+				_explain(_card_center(i) - Vector2(0, 72), battle.why_no_card(battle.s.hand[Battle.PLAYER][i]))
 			_refresh()
 			return
-	var tile := _tile_at(at)
 	if _selected_card >= 0 and battle.play_card(_selected_card, tile):
 		_deselect()
+		_inspected_piece = -1
 		_after_action()
 		return
 	if _selected_piece >= 0:
@@ -120,6 +206,7 @@ func _click(at: Vector2) -> void:
 			return
 		if battle.attack(_selected_piece, tile):
 			_deselect()
+			_inspected_piece = -1
 			_after_action()
 			return
 	var p := battle.piece_at(tile)
@@ -127,14 +214,21 @@ func _click(at: Vector2) -> void:
 	var selected := battle.piece_by_id(_selected_piece)
 	if not selected.is_empty() and battle.on_board(tile):
 		if tile == Battle.BASES[Battle.ENEMY] or (not p.is_empty() and p.owner != Battle.PLAYER):
-			_explain(_tile_rect(tile), battle.why_no_attack(selected, tile))
+			_explain(_above(tile), battle.why_no_attack(selected, tile))
 		elif p.is_empty() and tile not in Battle.BASES:
-			_explain(_tile_rect(tile), battle.why_no_move(selected))
+			_explain(_above(tile), battle.why_no_move(selected))
 	_deselect()
-	if not p.is_empty() and p.owner == Battle.PLAYER and not was_selected:
+	if was_selected:
+		_inspected_piece = -1
+	elif not p.is_empty() and p.owner == Battle.PLAYER:
 		_selected_piece = p.id
-		_explain(_tile_rect(tile), battle.why_idle(p))
+		_explain(_above(tile), battle.why_idle(p))
 	_refresh()
+
+
+## Just above a piece on this tile.
+func _above(tile: Vector2i) -> Vector2:
+	return _foot(Vector2(tile)) - Vector2(0, 62 * _scale_at(tile.y + 0.5))
 
 
 func _deselect() -> void:
@@ -159,7 +253,7 @@ func _on_end_turn() -> void:
 
 func _run_enemy_turn() -> void:
 	if not battle.is_over():
-		_announce("Enemy turn", RED)
+		_announce("Enemy turn", Look.ENEMY_GLOW)
 	while battle.s.active == Battle.ENEMY and not battle.is_over():
 		# A tween belongs to this screen, so it stops if the player leaves.
 		var pause := create_tween()
@@ -176,7 +270,7 @@ func _run_enemy_turn() -> void:
 		ComputerPlayer.perform(battle, decision[0])
 		_after_action()
 	if not battle.is_over():
-		_announce("Your turn", BLUE)
+		_announce("Your turn", Look.PLAYER_GLOW)
 
 
 func _exit_tree() -> void:
@@ -203,11 +297,16 @@ func _after_action() -> void:
 			"log":
 				_log_lines.append(e.text)
 			"number":
-				_float_text(e.tile, e.text, GREEN if e.text.begins_with("+") else Color.WHITE)
+				_float_text(e.tile, e.text, HEAL if e.text.begins_with("+") else Color.WHITE)
+				if e.text.begins_with("+"):
+					_add_spark(_center(e.tile), _center(e.tile), HEAL)
 			"energy":
-				_float_text(e.tile, "+1", GOLD if e.side == Battle.PLAYER else RED, 1.8, 44)
+				_float_text(e.tile, "+1", Look.GOLD if e.side == Battle.PLAYER else Look.ENEMY_GLOW, 1.6, 40)
 			"merge":
-				_float_text(e.tile, "Merged!", GOLD, 1.8, 26)
+				_float_text(e.tile, "Merged!", Look.GOLD, 1.8, 30)
+				_add_spark(_center(e.tile), _center(e.tile), Look.GOLD, 0.9)
+			"place":
+				_add_spark(_center(e.tile), _center(e.tile), Look.glow_color(e.side))
 			"hit":
 				_fade(func(v): _flash[e.id] = v, 0.45)
 			"base_hit":
@@ -222,13 +321,14 @@ func _after_action() -> void:
 					if v <= 0.0:
 						_ghosts.erase(ghost), 0.8)
 			"move":
-				_animate_slide(e.id, Vector2(e.from - e.to) * TILE, 0.25)
+				_animate_slide(e.id, Vector2(e.from - e.to), 0.25)
 			"attack":
+				_add_spark(_center(e.from), _center(e.tile), Look.glow_color(e.side))
 				var p := battle.piece_by_id(e.id)
 				if not p.is_empty():
-					_animate_slide(e.id, Vector2(e.tile - p.pos).normalized() * TILE * 0.4, 0.2)
+					_animate_slide(e.id, Vector2(e.tile - p.pos).normalized() * 0.45, 0.25)
 	battle.events.clear()
-	_log_lines = _log_lines.slice(-13)
+	_log_lines = _log_lines.slice(-5)
 	_refresh()
 
 
@@ -240,39 +340,42 @@ func _fade(apply: Callable, seconds: float) -> void:
 		queue_redraw(), 1.0, 0.0, seconds)
 
 
-## A short message just above `over`, such as why something is not possible.
-func _explain(over: Rect2, text: String) -> void:
+func _add_spark(from: Vector2, to: Vector2, color: Color, seconds := 0.5) -> void:
+	var spark := {"from": from, "to": to, "color": color, "left": 1.0}
+	_sparks.append(spark)
+	_fade(func(v):
+		spark.left = v
+		if v <= 0.0:
+			_sparks.erase(spark), seconds)
+
+
+## A short message just above a point, such as why something is not possible.
+func _explain(over: Vector2, words: String) -> void:
 	if is_instance_valid(_note):
 		_note.queue_free()
-	if text == "":
+	if words == "":
 		return
-	_note = _add_bubble(text, 20, GOLD)
-	var at := Vector2(over.get_center().x - _note.size.x / 2, over.position.y - _note.size.y - 2)
-	_note.position = at.clamp(Vector2(8, 8), Vector2(1272, 712) - _note.size)
+	_note = _add_bubble(words, 20, Look.GOLD)
+	_note.position = (over - Vector2(_note.size.x / 2, _note.size.y)).clamp(Vector2(8, 8), size - _note.size - Vector2(8, 8))
 	_dismiss(_note, 2.2)
 
 
-func _announce(text: String, color: Color) -> void:
+func _announce(words: String, color: Color) -> void:
 	if is_instance_valid(_banner):
 		_banner.queue_free()
-	_banner = _add_bubble(text, 40, color)
-	_banner.position = BOARD + Vector2(TILE * Battle.COLUMNS - 6, TILE * Battle.ROWS - 6) / 2 - _banner.size / 2
-	_dismiss(_banner, 0.9)
+	_banner = _add_bubble(words, 34, color)
+	_banner.position = _project(Vector2(3.5, 2.2)) - _banner.size / 2
+	_dismiss(_banner, 0.8)
 
 
-func _add_bubble(text: String, font_size: int, border: Color) -> Label:
+func _add_bubble(words: String, font_size: int, border: Color) -> Label:
 	var label := Label.new()
-	label.text = text
+	label.text = words
 	label.add_theme_font_size_override("font_size", font_size)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.07, 0.08, 0.10, 0.95)
-	box.border_color = border
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(8)
-	box.set_content_margin_all(8)
-	box.content_margin_left = 16
-	box.content_margin_right = 16
-	label.add_theme_stylebox_override("normal", box)
+	var style := Look.box(Look.PANEL, border)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	label.add_theme_stylebox_override("normal", style)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(label)
 	label.reset_size()
@@ -290,65 +393,88 @@ func _animate_slide(id: int, from: Vector2, seconds: float) -> void:
 	_slide[id] = from
 	create_tween().tween_method(func(offset: Vector2):
 		_slide[id] = offset
-		queue_redraw(), from, Vector2.ZERO, seconds)
+		queue_redraw(), from, Vector2.ZERO, seconds).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
-func _float_text(tile: Vector2i, text: String, color: Color, seconds := 0.9, font_size := 30, lower := 20) -> void:
+func _float_text(tile: Vector2i, words: String, color: Color, seconds := 1.0, font_size := 36) -> void:
 	var label := Label.new()
-	label.text = text
+	label.text = words
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.add_theme_constant_override("outline_size", 8)
+	label.add_theme_color_override("font_outline_color", Look.INK)
+	label.add_theme_constant_override("outline_size", 10)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.size.x = TILE + 34
-	label.position = _tile_rect(tile).position + Vector2(-20, lower)
 	add_child(label)
+	label.reset_size()
+	label.position = _center(tile) - Vector2(label.size.x / 2, 62)
 	var tween := create_tween()
-	tween.tween_property(label, "position:y", label.position.y - 45, seconds)
+	tween.tween_property(label, "position:y", label.position.y - 40, seconds)
 	tween.parallel().tween_property(label, "modulate:a", 0.0, seconds).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_callback(label.queue_free)
 
 
+# --- Screens over the battle ---
+
 func _show_result() -> void:
+	var won: bool = battle.s.winner == Battle.PLAYER
+	_result = _add_overlay("Victory" if won else "Defeat", Look.GOLD if won else Look.ENEMY_GLOW,
+		("You won on %s" if won else "You lost this one on %s") % Battle.DIFFICULTY_NAMES[battle.s.difficulty],
+		[["Play again", func(): again_requested.emit()], ["Main menu", func(): menu_requested.emit()]])
+
+
+func _show_pause() -> void:
+	if is_instance_valid(_pause) or battle.is_over():
+		return
+	var s := battle.s
+	var words := "Turn %d on %s.  %s against %s.\n\n%s" % [s.turn, Battle.DIFFICULTY_NAMES[s.difficulty],
+		Cards.DECKS[s.decks[Battle.PLAYER]].name, Cards.DECKS[s.decks[Battle.ENEMY]].name, HELP]
+	if not _log_lines.is_empty():
+		words += "\n\nLast: " + ".  ".join(_log_lines.slice(-3)) + "."
+	_pause = _add_overlay("Paused", Look.GOLD, words,
+		[["Continue", func(): _pause.queue_free()], ["Main menu", func(): menu_requested.emit()]])
+
+
+func _add_overlay(title: String, color: Color, words: String, buttons: Array) -> Control:
 	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.7)
+	shade.color = Color(0.02, 0.01, 0.05, 0.88)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var label := Label.new()
-	var level: String = Battle.DIFFICULTY_NAMES[battle.s.difficulty]
-	label.text = ("You won on %s!" if battle.s.winner == Battle.PLAYER else "You lost this one on %s") % level
-	label.add_theme_font_size_override("font_size", 52)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.position = Vector2(240, 220)
-	label.size = Vector2(800, 80)
-	add_child(label)
-	_add_button("Play again", Rect2(440, 340, 190, 60), func(): again_requested.emit())
-	_add_button("Menu", Rect2(650, 340, 190, 60), func(): menu_requested.emit())
+	var center := CenterContainer.new()
+	shade.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	column.custom_minimum_size.x = 760
+	center.add_child(column)
+	for part in [[title, 46, color], [words, 19, Look.CREAM]]:
+		var label := Label.new()
+		label.text = part[0]
+		label.add_theme_font_size_override("font_size", part[1])
+		label.add_theme_color_override("font_color", part[2])
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(label)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	column.add_child(row)
+	for b in buttons:
+		_add_button(row, b[0], 22, b[1]).custom_minimum_size = Vector2(190, 60)
+	return shade
 
 
 func _refresh() -> void:
 	var my_turn: bool = battle.s.active == Battle.PLAYER
 	_end_button.disabled = not my_turn or battle.is_over()
-	_end_button.text = "End turn" if my_turn else "Enemy turn..."
-	# Green when there is nothing useful left to do.
-	_end_button.modulate = GREEN if my_turn and not _anything_left() else Color.WHITE
-	_log_label.text = "\n".join(_log_lines)
-	_mulligan_button.visible = my_turn and battle.can_mulligan()
-	# The piece details take the place of the help text.
-	_info.visible = _shown_piece().is_empty()
+	_end_button.text = "End turn" if my_turn else "Enemy..."
+	# It lights up when there is nothing useful left to do.
+	var done := my_turn and not _anything_left()
+	_end_button.add_theme_stylebox_override("normal", Look.box(Color("c23a52") if done else Color("6a1c34"),
+		Color("fff0c0") if done else Look.GOLD, 4 if done else 2))
+	# An enemy's large card needs the same corner.
+	_mulligan_button.visible = my_turn and battle.can_mulligan() \
+		and battle.piece_by_id(_inspected_piece).get("owner", Battle.PLAYER) == Battle.PLAYER
 	queue_redraw()
-
-
-## The piece whose details are shown: under the mouse, selected, or last tapped.
-func _shown_piece() -> Dictionary:
-	var p := battle.piece_at(_hover)
-	if p.is_empty():
-		p = battle.piece_by_id(_selected_piece)
-	if p.is_empty():
-		p = battle.piece_by_id(_inspected_piece)
-	return p
 
 
 func _anything_left() -> bool:
@@ -370,323 +496,338 @@ func _can_act(p: Dictionary) -> bool:
 # --- Drawing ---
 
 func _draw() -> void:
+	Look.hall(self, size)
 	var moves: Array[Vector2i] = []
 	var attacks: Array[Vector2i] = []
-	if battle.s.active == Battle.PLAYER:
+	var hand: Array = battle.s.hand[Battle.PLAYER]
+	if battle.s.active == Battle.PLAYER and not battle.is_over():
 		if _selected_card >= 0:
-			var card: String = battle.s.hand[Battle.PLAYER][_selected_card]
-			if Cards.ALL[card].get("effect", "heal") != "heal":
-				attacks = battle.card_targets(card)
+			if Cards.ALL[hand[_selected_card]].get("effect", "heal") != "heal":
+				attacks = battle.card_targets(hand[_selected_card])
 			else:
-				moves = battle.card_targets(card)
+				moves = battle.card_targets(hand[_selected_card])
 		elif _selected_piece >= 0:
 			var p := battle.piece_by_id(_selected_piece)
 			moves = battle.move_targets(p)
 			attacks = battle.attack_targets(p)
 
-	for x in Battle.COLUMNS:
-		for y in Battle.ROWS:
-			var tile := Vector2i(x, y)
-			var rect := _tile_rect(tile)
-			draw_rect(rect, Color(0.20, 0.22, 0.27))
-			if tile in Battle.WELLS:
-				if battle.wells_open():
-					# Dimmed once it has paid out this turn.
-					var strength := 0.4 if tile in battle.s.paid else 1.0
-					draw_rect(rect, Color(GOLD, 0.35 * strength))
-					draw_rect(rect.grow(-3), Color(GOLD, strength), false, 5)
-					_text("+1", rect.position + Vector2(0, 54), TILE - 6, 22, Color(GOLD, strength))
-				else:
-					draw_rect(rect.grow(-2), Color(GOLD, 0.5), false, 2)
-					_text("Opens", rect.position + Vector2(0, 38), TILE - 6, 16, GOLD)
-					_text("turn %d" % Battle.WELLS_OPEN_TURN, rect.position + Vector2(0, 60), TILE - 6, 16, GOLD)
-			if tile in moves:
-				draw_rect(rect, Color(GREEN, 0.35))
-			if tile in attacks:
-				draw_rect(rect, Color(RED, 0.55))
-
+	_draw_board(moves)
+	_draw_trail_floor()
+	# Far pieces first, so that near ones stand in front of them.
+	for row in Battle.ROWS:
+		for side in 2:
+			if Battle.BASES[side].y == row:
+				_draw_base(side)
+		for p in battle.s.pieces:
+			if p.pos.y == row:
+				_draw_piece(p)
+		for ghost in _ghosts:
+			if ghost.piece.pos.y == row:
+				Look.shield(self, ghost.piece.card, ghost.piece.owner, _foot(Vector2(ghost.piece.pos)),
+					_scale_at(row + 0.5) * (0.5 + 0.5 * ghost.left), Color(1, 1, 1, ghost.left))
+	# The numbers come last, so that no piece hides them.
 	for side in 2:
-		var rect := _tile_rect(Battle.BASES[side])
-		draw_rect(rect.grow(-6), _side_color(side))
-		_text("BASE", rect.position + Vector2(0, 34), rect.size.x, 16, Color.WHITE)
-		_text(str(battle.s.base_hp[side]), rect.position + Vector2(0, 66), rect.size.x, 30, Color.WHITE)
-		if Battle.BASES[side] in attacks:
-			draw_rect(rect, Color.WHITE, false, 4)
-		if _base_flash[side] > 0:
-			draw_rect(rect.grow(-6), Color(1, 1, 1, _base_flash[side] * 0.7))
-			draw_rect(rect.grow(8 * (1 - _base_flash[side])), Color(GOLD, _base_flash[side]), false, 6)
-
+		var castle: Vector2i = Battle.BASES[side]
+		Look.health(self, _foot(Vector2(castle)), 17 * _scale_at(castle.y + 0.5), battle.s.base_hp[side],
+			Battle.BASE_HEALTH, side)
 	for p in battle.s.pieces:
-		_draw_piece(p)
-	for ghost in _ghosts:
-		_draw_ghost(ghost)
+		var at: Vector2 = Vector2(p.pos) + _slide.get(p.id, Vector2.ZERO)
+		Look.health(self, _foot(at), 13 * _scale_at(at.y + 0.5), p.hp, Cards.health(p.card, p.merged), p.owner,
+			Color.WHITE if _is_ready(p) else DONE)
 	_draw_trail()
-	if _selected_piece >= 0 and battle.s.active == Battle.PLAYER:
-		_draw_attack_spots(battle.piece_by_id(_selected_piece), moves)
-	_draw_previews(attacks)
-	if not _shown_piece().is_empty():
-		_draw_details(_shown_piece())
-	for i in battle.s.hand[Battle.PLAYER].size():
-		_draw_card(i)
+	_draw_move_dots(moves)
+	_draw_targets(attacks)
+	for spark in _sparks:
+		_draw_spark(spark)
 
-	var s := battle.s
-	_text("Turn %d  -  %s" % [s.turn, Battle.DIFFICULTY_NAMES[s.difficulty]], Vector2(BOARD.x, 42), TILE * Battle.COLUMNS, 24, Color.WHITE)
-	_text("Energy", Vector2(20, 590), 120, 20, GOLD)
-	# During the enemy turn this shows what the player has left, which is unused.
-	_text(str(s.energy[Battle.PLAYER]), Vector2(20, 640), 120, 48, GOLD)
-	_text("Your deck: %s" % Cards.DECKS[s.decks[Battle.PLAYER]].name, Vector2(BOARD.x, 546), TILE * 3, 16, BLUE)
-	_text("Enemy deck: %s" % Cards.DECKS[s.decks[Battle.ENEMY]].name, Vector2(BOARD.x + TILE * 4, 546), TILE * 3, 16, RED)
-	var tiles := battle.next_turn_tile_energy()
-	_text("Next turn: %d" % battle.next_turn_energy(), Vector2(10, 672), 140, 17, Color.WHITE)
-	if tiles > 0:
-		_text("(%d from tiles)" % tiles, Vector2(10, 694), 140, 15, GOLD)
-	_text("Deck %d   Discard %d" % [s.draw[0].size(), s.discard[0].size()], Vector2(980, 698), 280, 16, Color.GRAY)
+	for i in hand.size():
+		if i != _selected_card:
+			_draw_hand_card(i)
+	if _selected_card >= 0:
+		_draw_hand_card(_selected_card)
+	var energy: int = battle.s.energy[Battle.PLAYER]
+	Look.glow(self, _gem_center(), Vector2(190, 190), Color(1, 0.68, 0.2, 0.55))
+	Look.gem(self, _gem_center(), 46, str(energy), energy > 0 or battle.s.active == Battle.PLAYER)
+	_draw_details()
+
+
+func _draw_board(moves: Array[Vector2i]) -> void:
+	var corners := PackedVector2Array([_project(Vector2(-0.1, -0.1)), _project(Vector2(7.1, -0.1)),
+		_project(Vector2(7.1, 5.1)), _project(Vector2(-0.1, 5.1))])
+	var base := corners.duplicate()
+	for i in 4:
+		base[i] += Vector2(0, 15)
+	draw_colored_polygon(base, Color("05020a"))
+	draw_colored_polygon(corners, Color("140a1e"))
+	Look.gold_line(self, corners, 4)
+	var placing := _selected_card >= 0 and not moves.is_empty() \
+		and Cards.is_piece(battle.s.hand[Battle.PLAYER][_selected_card])
+	for row in Battle.ROWS:
+		for column in Battle.COLUMNS:
+			var tile := Vector2i(column, row)
+			var color := Color("1d2c60") if column < 2 else (Color("4c1529") if column >= 5 else Color("2b1c3a"))
+			if placing and tile in moves:
+				color = Color("2f5fc4")
+			var points := _tile_corners(tile, 0.045)
+			draw_polygon(points, PackedColorArray([color.lightened(0.07), color.lightened(0.07), color, color]))
+			points.append(points[0])
+			draw_polyline(points, Color(DOT, 0.9) if placing and tile in moves else Color(Look.GOLD, 0.28), 1.5, true)
+	for tile in Battle.WELLS:
+		_draw_well(tile)
+
+
+func _draw_well(tile: Vector2i) -> void:
+	var at := _center(tile)
+	var near := _scale_at(tile.y + 0.5)
+	var open := battle.wells_open()
+	# Dimmed once it has paid out this turn.
+	var strength: float = (0.45 if tile in battle.s.paid else 1.0) if open else 0.0
+	if open:
+		Look.glow(self, at, Vector2(150, 92) * near, Color(1, 0.7, 0.22, 0.75 * strength))
+	draw_set_transform(at, 0, Vector2(1, 0.56))
+	draw_arc(Vector2.ZERO, 32 * near, 0, TAU, 40, Look.GOLD if open else Look.GOLD_DARK, 3, true)
+	draw_set_transform(Vector2.ZERO)
+	if battle.piece_at(tile).is_empty():
+		Look.gem(self, at - Vector2(0, 8 * near), 15 * near, "" if open else str(Battle.WELLS_OPEN_TURN), open)
+
+
+func _draw_base(side: int) -> void:
+	var tile: Vector2i = Battle.BASES[side]
+	var flash: float = _base_flash[side]
+	var near := _scale_at(tile.y + 0.5)
+	var foot := _foot(Vector2(tile)) + Vector2(sin(flash * 30) * 7 * flash, 0)
+	var light := Look.glow_color(side)
+	Look.glow(self, foot - Vector2(0, 8), Vector2(150, 70) * near, Color(light, 0.7))
+	var outline := PackedVector2Array()
+	for v in [[-1, 0], [-1, -62], [-0.72, -88], [-0.44, -62], [-0.44, -76], [0, -116], [0.44, -76], [0.44, -62],
+			[0.72, -88], [1, -62], [1, 0], [0.5, 8], [-0.5, 8]]:
+		outline.append(foot + Vector2(v[0] * 42, v[1]) * near)
+	var colors := PackedColorArray()
+	for v in outline:
+		colors.append(Look.dark_color(side).darkened(0.5).lerp(light, clampf((foot.y - v.y) / 150 / near, 0, 1)).lerp(Color.WHITE, flash * 0.7))
+	draw_polygon(outline, colors)
+	Look.gold_line(self, outline, 2)
+	Look.glow(self, foot - Vector2(0, 40) * near, Vector2(64, 84) * near, light)
+	draw_circle(foot - Vector2(0, 78) * near, 6 * near, light.lightened(0.4), true, -1, true)
+	draw_rect(Rect2(foot - Vector2(9, 48) * near, Vector2(18, 30) * near), light.lightened(0.4))
+	draw_circle(foot - Vector2(0, 48) * near, 9 * near, light.lightened(0.4), true, -1, true)
+
+
+## Your pieces that are done for this turn go dark.
+func _is_ready(p: Dictionary) -> bool:
+	return p.owner == Battle.ENEMY or battle.s.active != Battle.PLAYER or _can_act(p)
 
 
 func _draw_piece(p: Dictionary) -> void:
-	var center: Vector2 = _tile_rect(p.pos).get_center() + _slide.get(p.id, Vector2.ZERO)
+	var at: Vector2 = Vector2(p.pos) + _slide.get(p.id, Vector2.ZERO)
+	var near := _scale_at(at.y + 0.5)
 	var flash: float = _flash.get(p.id, 0.0)
-	center.x += sin(flash * 30) * 6 * flash
-	var c: Dictionary = Cards.ALL[p.card]
-	var color := _side_color(p.owner)
-	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER and not _can_act(p):
-		color = color.darkened(0.45)
-	draw_circle(center, 38, color)
-	if not battle.move_targets(p).is_empty() and p.owner == Battle.PLAYER:
-		draw_arc(center, 37, 0, TAU, 40, GREEN, 5)
-	if not battle.attack_targets(p).is_empty() and p.owner == Battle.PLAYER:
-		draw_circle(center + Vector2(28, -28), 11, Color.WHITE)
-		draw_circle(center + Vector2(28, -28), 9, Color(0.9, 0.1, 0.1))
+	var foot := _foot(at) + Vector2(sin(flash * 30) * 6 * flash, 0)
+	var mine: bool = p.owner == Battle.PLAYER
+	var ready := _is_ready(p)
+	var tint := Color.WHITE if ready else DONE
+	Look.glow(self, foot - Vector2(0, 4), Vector2(120, 48) * near, Color(Look.glow_color(p.owner), 0.75 if ready else 0.25))
+	var ring := Color.TRANSPARENT
 	if p.id == _selected_piece:
-		draw_arc(center, 41, 0, TAU, 40, Color.WHITE, 4)
-	# Stuck in a web: a few threads across the piece.
-	if p.get("stuck", false):
-		for i in 3:
-			var spoke := Vector2.RIGHT.rotated(i * PI / 3) * 40
-			draw_line(center - spoke, center + spoke, Color(1, 1, 1, 0.45), 2)
-		draw_arc(center, 24, 0, TAU, 24, Color(1, 1, 1, 0.45), 2)
-	_text(c.name, center + Vector2(-42, 0), 84, 15, Color.WHITE)
-	if p.merged:
-		_draw_star(center + Vector2(-28, -28), 14)
-	if p.get("new", false) and p.owner == Battle.PLAYER:
-		_text("Zz", center + Vector2(12, -22), 32, 18, Color.WHITE)
-	if _selected_card >= 0 and p.owner == Battle.PLAYER and not p.merged:
+		ring = Color.WHITE
+	elif _selected_card >= 0 and mine and not p.merged:
 		var card: String = battle.s.hand[Battle.PLAYER][_selected_card]
 		if p.card == card and battle.would_merge(card, Battle.PLAYER):
-			draw_arc(center, 42, 0, TAU, 40, GOLD, 5)
-	var max_health := Cards.health(p.card, p.merged)
-	if p.hp < max_health:
-		var bar := Rect2(center + Vector2(-24, 5), Vector2(48, 6))
-		draw_rect(bar.grow(1), Color.BLACK)
-		draw_rect(bar, HURT)
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.hp / max_health, bar.size.y)), GREEN)
-	_draw_stat(center + Vector2(-23, 25), Cards.attack(p.card, p.merged), ORANGE)
-	_draw_stat(center + Vector2(23, 25), p.hp, HEALTHY if p.hp == max_health else HURT)
+			ring = Look.GOLD
+	if ring.a > 0:
+		draw_set_transform(foot - Vector2(0, 5 * near), 0, Vector2(1, 0.36))
+		draw_arc(Vector2.ZERO, 46 * near, 0, TAU, 48, ring, 5, true)
+		draw_set_transform(Vector2.ZERO)
+	# Merged pieces are a little larger and wear a star.
+	var body := near * (1.1 if p.merged else 1.0)
+	Look.shield(self, p.card, p.owner, foot, body, tint)
+	if p.get("stuck", false):
+		for i in 4:
+			var spoke := Vector2.RIGHT.rotated(i * PI / 4 + 0.3) * 32 * body
+			var middle := foot - Vector2(0, 34 * body)
+			draw_line(middle - spoke, middle + spoke, Color(0.95, 0.85, 1, 0.7), 1.5, true)
+			draw_arc(middle, (8 + i * 7) * body, 0, TAU, 8, Color(0.95, 0.85, 1, 0.55), 1.5, true)
+	if p.merged:
+		Look.star(self, foot - Vector2(0, 64 * body), 11 * near)
 	if flash > 0:
-		draw_circle(center, 38, Color(1, 1, 1, flash * 0.75))
+		Look.glow(self, foot - Vector2(0, 40 * near), Vector2(150, 150) * near, Color(1, 1, 1, flash))
 
 
-func _draw_stat(center: Vector2, value: int, color: Color) -> void:
-	draw_circle(center, 15, Color.BLACK)
-	draw_circle(center, 13, color)
-	_text(str(value), center + Vector2(-15, 7), 30, 19, Color.WHITE)
-
-
-## A destroyed piece shrinks and fades, crossed out.
-func _draw_ghost(ghost: Dictionary) -> void:
-	var center: Vector2 = _tile_rect(ghost.piece.pos).get_center()
-	var left: float = ghost.left
-	draw_circle(center, 38 * (0.4 + 0.6 * left), Color(_side_color(ghost.piece.owner), left))
-	_draw_cross(center, 26, Color(1, 1, 1, left))
-
-
-func _draw_cross(center: Vector2, radius: float, color: Color) -> void:
-	for corner in [Vector2(radius, radius), Vector2(radius, -radius)]:
-		draw_line(center - corner, center + corner, color, 7)
-
-
-## Arrows for where the enemy moved and what it attacked, a ring around what it
-## placed, and a cross, in its owner's colour, where a piece was destroyed.
-func _draw_trail() -> void:
-	for e in _trail:
-		match e.type:
-			"move":
-				var from: Vector2 = _tile_rect(e.from).get_center()
-				draw_arc(from, 30, 0, TAU, 32, Color(RED, 0.8), 3)
-				_draw_arrow(from, _tile_rect(e.to).get_center(), 30, Color(RED, 0.8), 6)
-			"attack":
-				_draw_arrow(_tile_rect(e.from).get_center(), _tile_rect(e.tile).get_center(), 22,
-					Color(1.0, 0.75, 0.2), 10)
-			"place", "spell":
-				var rect := _tile_rect(e.tile).grow(2)
-				draw_rect(rect, Color(GOLD, 0.9), false, 4)
-				var word: String = "NEW" if e.type == "place" else SPELL_WORDS[e.effect]
-				_draw_pill(Vector2(rect.get_center().x, rect.position.y + 4), word, Color(0.45, 0.32, 0.02), 15)
-			"lost":
-				_draw_cross(_tile_rect(e.tile).get_center(), 18, Color(_side_color(e.side), 0.9))
-
-
-## An arrow that starts and stops `gap` short of the tile centres.
-func _draw_arrow(from: Vector2, to: Vector2, gap: float, color: Color, width: float) -> void:
-	var direction := (to - from).normalized()
-	var start := from + direction * gap
-	var tip := to - direction * gap
-	var base := tip - direction * width * 2.2
-	var side := direction.orthogonal() * width * 1.5
-	draw_line(start, base, color, width)
-	draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), color)
-
-
-## Marks the tiles from which the selected piece could attack after moving.
-func _draw_attack_spots(p: Dictionary, moves: Array[Vector2i]) -> void:
+func _draw_move_dots(moves: Array[Vector2i]) -> void:
+	# Placing a piece lights up whole tiles instead.
+	var card: String = battle.s.hand[Battle.PLAYER][_selected_card] if _selected_card >= 0 else ""
+	if card != "" and Cards.is_piece(card):
+		return
 	for tile in moves:
-		if not battle.attack_targets(p, tile).is_empty():
-			var at := _tile_rect(tile).position + Vector2(71, 15)
-			draw_circle(at, 11, Color.WHITE)
-			draw_circle(at, 9, Color(0.9, 0.1, 0.1))
+		var near := _scale_at(tile.y + 0.5)
+		var at := _center(tile)
+		var color := DOT
+		if card != "": # Healing: mark the piece itself.
+			_draw_target(tile, HEAL)
+			_draw_pill(_above(tile), "+%d" % Cards.ALL[card].amount, Color("1c6a3a"))
+			continue
+		if not battle.attack_targets(battle.piece_by_id(_selected_piece), tile).is_empty():
+			color = Color("ffa04a")
+		Look.glow(self, at, Vector2(64, 40) * near, Color(color, 0.8))
+		draw_set_transform(at, 0, Vector2(1, 0.6))
+		draw_circle(Vector2.ZERO, 10 * near, color, true, -1, true)
+		draw_set_transform(Vector2.ZERO)
 
 
-## On every red tile, what would happen: the damage done, and the damage taken.
-func _draw_previews(attacks: Array[Vector2i]) -> void:
+## On every target, what would happen: the damage done, and the damage taken.
+func _draw_targets(attacks: Array[Vector2i]) -> void:
 	for tile in attacks:
-		var center := _tile_rect(tile).get_center()
-		var top := center + Vector2(0, -31)
+		_draw_target(tile, DANGER)
+		var words := ""
 		if _selected_card >= 0:
 			var spell: Dictionary = Cards.ALL[battle.s.hand[Battle.PLAYER][_selected_card]]
 			if spell.effect == "web":
-				_draw_pill(top, "WEB", HURT, 22)
-				continue
-			var amount: int = spell.amount
-			_draw_pill(top, "KO" if battle.piece_at(tile).hp <= amount else "-%d" % amount, HURT, 22)
+				words = "Web"
+			else:
+				words = "KO" if battle.piece_at(tile).hp <= spell.amount else "-%d" % spell.amount
+			_draw_pill(_above(tile), words, Look.ENEMY_DARK)
 			continue
 		var outcome := battle.attack_outcome(battle.piece_by_id(_selected_piece), tile)
-		if tile == Battle.BASES[Battle.ENEMY]:
-			_draw_pill(top, "WIN!" if outcome.kills else "-%d" % outcome.damage, HURT, 22)
-			continue
-		_draw_pill(top, "KO" if outcome.kills else "-%d" % outcome.damage, HURT, 22)
+		if outcome.kills:
+			words = "Win!" if tile == Battle.BASES[Battle.ENEMY] else "KO"
+		else:
+			words = "-%d" % outcome.damage
+		# Side by side: what they lose in red, what you lose in blue.
+		var apart := Vector2(24 if outcome.taken > 0 else 0, 0)
+		_draw_pill(_above(tile) - apart, words, Look.ENEMY_DARK)
 		if outcome.taken > 0:
-			_draw_pill(center + Vector2(0, -7), "you KO" if outcome.dies else "you -%d" % outcome.taken,
-				Color(0.08, 0.20, 0.45), 17)
+			_draw_pill(_above(tile) + apart, "KO" if outcome.dies else "-%d" % outcome.taken, Look.PLAYER_DARK)
 
 
-func _draw_pill(center: Vector2, text: String, color: Color, font_size: int) -> void:
-	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 14
-	var rect := Rect2(center - Vector2(width, font_size + 5) / 2, Vector2(width, font_size + 5))
-	draw_rect(rect, color)
-	draw_rect(rect, Color.WHITE, false, 2)
-	_text(text, Vector2(rect.position.x, center.y + font_size * 0.36), width, font_size, Color.WHITE)
+func _draw_target(tile: Vector2i, color: Color) -> void:
+	var near := _scale_at(tile.y + 0.5)
+	var at := _foot(Vector2(tile)) - Vector2(0, 5 * near)
+	Look.glow(self, at, Vector2(150, 64) * near, Color(color, 0.9))
+	draw_set_transform(at, 0, Vector2(1, 0.36))
+	draw_arc(Vector2.ZERO, 48 * near, 0, TAU, 48, color, 6, true)
+	draw_set_transform(Vector2.ZERO)
 
 
-func _draw_details(p: Dictionary) -> void:
-	var c: Dictionary = Cards.ALL[p.card]
-	var max_health := Cards.health(p.card, p.merged)
-	var color := _side_color(p.owner)
-	var panel := Rect2(14, 66, 288, 400)
-	draw_rect(panel, Color(0.16, 0.18, 0.23))
-	draw_rect(panel, color, false, 3)
-	var left := panel.position.x + 18
-	var width := panel.size.x - 36
-	_text_left(c.name, Vector2(left, 106), 30, Color.WHITE)
-	_text_left(("Your" if p.owner == Battle.PLAYER else "Enemy") + (" merged piece" if p.merged else " piece"),
-		Vector2(left, 132), 17, color)
-	if p.merged:
-		_draw_star(Vector2(panel.end.x - 32, 98), 17)
-
-	_text_left("Health", Vector2(left, 172), 18, Color.LIGHT_GRAY)
-	var bar := Rect2(left, 182, width, 34)
-	draw_rect(bar, Color(0.08, 0.09, 0.11))
-	draw_rect(Rect2(bar.position, Vector2(width * p.hp / max_health, bar.size.y)), Color(0.25, 0.60, 0.32))
-	_text("%d / %d" % [p.hp, max_health], Vector2(left, 207), width, 23, Color.WHITE)
-
-	var rows := [
-		["Attack", str(Cards.attack(p.card, p.merged))],
-		["Movement", "%d %s" % [Cards.steps(p.card, p.merged),
-			{"walk": "walking", "diagonal": "diagonal", "leap": "leaping"}[c.move]]],
-		["Range", "1" if c.range == 1 else "%d in a line" % c.range],
-	]
-	for i in rows.size():
-		_text_left(rows[i][0], Vector2(left, 256 + i * 36), 18, Color.LIGHT_GRAY)
-		_text_left(rows[i][1], Vector2(left + 110, 256 + i * 36), 20, Color.WHITE)
-
-	if p.get("stuck", false):
-		_text_left("Stuck in a web", Vector2(left, 444), 18, Color.WHITE)
-	if p.owner == Battle.PLAYER and battle.s.active == Battle.PLAYER:
-		var can_move := not battle.move_targets(p).is_empty()
-		var can_attack := not battle.attack_targets(p).is_empty()
-		_text_left("Can move" if can_move else "Cannot move now", Vector2(left, 388), 18, GREEN if can_move else Color.GRAY)
-		_text_left("Can attack" if can_attack else "Nothing to attack now", Vector2(left, 416), 18, RED if can_attack else Color.GRAY)
+func _draw_pill(center: Vector2, words: String, color: Color) -> void:
+	var width := Look.FONT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 18
+	draw_style_box(Look.box(color, Color.WHITE, 2, 13), Rect2(center - Vector2(width / 2, 13), Vector2(width, 26)))
+	Look.text(self, words, center, 20, Color.WHITE, false)
 
 
-func _draw_star(center: Vector2, radius: float) -> void:
-	var points := PackedVector2Array()
-	for i in 10:
-		points.append(center + Vector2.UP.rotated(i * TAU / 10) * (radius if i % 2 == 0 else radius * 0.45))
-	draw_colored_polygon(points, GOLD)
-	points.append(points[0])
-	draw_polyline(points, Color.BLACK, 1.5)
+## Where enemy pieces came from, drawn under the pieces.
+func _draw_trail_floor() -> void:
+	for e in _trail:
+		if e.type == "move":
+			var from := _center(e.from)
+			var to := _center(e.to)
+			draw_set_transform(from, 0, Vector2(1, 0.56))
+			draw_arc(Vector2.ZERO, 20, 0, TAU, 32, Color(Look.ENEMY_GLOW, 0.8), 2.5, true)
+			draw_set_transform(Vector2.ZERO)
+			draw_dashed_line(from + (to - from).normalized() * 20, to, Color(Look.ENEMY_GLOW, 0.8), 3, 9, true, true)
 
 
-func _draw_card(i: int) -> void:
+## What the enemy attacked, cast, placed and destroyed.
+func _draw_trail() -> void:
+	for e in _trail:
+		match e.type:
+			"attack":
+				_draw_arrow(_center(e.from), _center(e.tile))
+			"place":
+				Look.text(self, "new", _above(e.tile) - Vector2(0, 4), 18, Look.GOLD)
+			"spell":
+				_draw_pill(_above(e.tile), SPELL_WORDS[e.effect], Color("5a2a86"))
+			"lost":
+				var at := _center(e.tile)
+				for corner in [Vector2(14, 10), Vector2(14, -10)]:
+					draw_line(at - corner, at + corner, Look.INK, 9, true)
+					draw_line(at - corner, at + corner, Look.glow_color(e.side), 5, true)
+
+
+func _draw_arrow(from: Vector2, to: Vector2) -> void:
+	var direction := (to - from).normalized()
+	var start := from + direction * 24
+	var tip := to - direction * 18
+	var neck := tip - direction * 16
+	var side := direction.orthogonal() * 11
+	draw_line(start, neck, Look.INK, 9, true)
+	draw_colored_polygon(PackedVector2Array([tip + direction * 4, neck + side * 1.35 - direction * 2, neck - side * 1.35 - direction * 2]), Look.INK)
+	draw_line(start, neck, Look.GOLD, 5, true)
+	draw_colored_polygon(PackedVector2Array([tip, neck + side, neck - side]), Look.GOLD)
+
+
+func _draw_spark(spark: Dictionary) -> void:
+	var left: float = spark.left
+	var to: Vector2 = spark.to - Vector2(0, 24)
+	if spark.from != spark.to:
+		# The shot crosses in the first part, then bursts.
+		var from: Vector2 = spark.from - Vector2(0, 24)
+		var head := from.lerp(to, minf(1.0, (1 - left) * 2.5))
+		draw_line(from.lerp(head, 0.5), head, Color(spark.color, left), 10 * left + 2, true)
+		draw_line(from.lerp(head, 0.5), head, Color(1, 1, 1, left), 4 * left + 1, true)
+		if left > 0.6:
+			Look.glow(self, head, Vector2(70, 70), Color.WHITE)
+			return
+	var spread := 1 - left
+	Look.glow(self, to, Vector2(220, 180) * (0.5 + spread), Color(spark.color, left))
+	for i in 9:
+		var ray := Vector2.from_angle(i * TAU / 9 + 0.4)
+		draw_line(to + ray * 70 * spread, to + ray * (18 + 86 * spread), Color(1, 1, 1, left), 3 * left + 0.5, true)
+
+
+func _draw_hand_card(i: int) -> void:
 	var card: String = battle.s.hand[Battle.PLAYER][i]
-	var c: Dictionary = Cards.ALL[card]
-	var rect := _card_rect(i)
+	var middle: float = (battle.s.hand[Battle.PLAYER].size() - 1) / 2.0
 	var usable: bool = battle.s.active == Battle.PLAYER and not battle.card_targets(card).is_empty()
-	draw_rect(rect, Color(0.27, 0.31, 0.40) if usable else Color(0.18, 0.19, 0.22))
-	if i == _selected_card:
-		draw_rect(rect, Color.WHITE, false, 4)
-	var ink := Color.WHITE if usable else Color.GRAY
-	draw_circle(rect.position + Vector2(20, 20), 15, GOLD if usable else Color.GRAY)
-	_text(str(c.cost), rect.position + Vector2(5, 27), 30, 20, Color.BLACK)
-	_text(c.name, rect.position + Vector2(36, 27), rect.size.x - 42, 19, ink)
-	draw_multiline_string(_font, rect.position + Vector2(10, 62), Cards.describe(card),
-		HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20, 15, -1, ink)
-	if battle.would_merge(card, Battle.PLAYER):
-		if i != _selected_card:
-			draw_rect(rect, GOLD, false, 3)
-		_text("Merges!", rect.position + Vector2(0, 132), rect.size.x, 18, GOLD)
+	var center := _card_center(i)
+	var merges: bool = usable and battle.would_merge(card, Battle.PLAYER)
+	if merges or i == _selected_card:
+		Look.glow(self, center, Vector2(200, 260), Color(1, 0.8, 0.35, 0.9) if merges else Color(0.75, 0.9, 1, 0.9))
+	Look.card(self, card, center, CARD_WIDTH, (i - middle) * 0.035, usable,
+		Color.WHITE if i == _selected_card else Look.GOLD)
+	if merges:
+		Look.star(self, center - Vector2(-36, 62), 12)
 
 
-func _text(text: String, at: Vector2, width: float, font_size: int, color: Color) -> void:
-	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
+## The tapped card or piece, large, with its numbers in words.
+func _draw_details() -> void:
+	var p := battle.piece_by_id(_selected_piece if _selected_piece >= 0 else _inspected_piece)
+	var card: String = p.get("card", "")
+	if _selected_card >= 0:
+		p = {}
+		card = battle.s.hand[Battle.PLAYER][_selected_card]
+	if card == "":
+		return
+	var enemy: bool = p.get("owner", Battle.PLAYER) == Battle.ENEMY
+	var merged: bool = p.get("merged", false)
+	var center := Vector2(size.x - 104 if enemy else 104.0, 184 + _board_offset().y)
+	Look.card(self, card, center, 148, 0, true, Look.glow_color(Battle.ENEMY) if enemy else Look.GOLD)
+	if merged:
+		Look.star(self, center + Vector2(58, -92), 17)
+	var panel := Rect2(center + Vector2(-88, 108), Vector2(176, 92))
+	draw_style_box(Look.box(Look.PANEL, Look.GOLD_DARK), panel)
+	if not Cards.is_piece(card):
+		draw_multiline_string(Look.FONT, panel.position + Vector2(10, 34), Cards.describe(card),
+			HORIZONTAL_ALIGNMENT_CENTER, panel.size.x - 20, 18, -1, Look.CREAM)
+		return
+	var c: Dictionary = Cards.ALL[card]
+	var full := Cards.health(card, merged)
+	var life := str(full) if p.is_empty() or p.hp == full else "%d/%d" % [p.hp, full]
+	var columns := [["attack", str(Cards.attack(card, merged)), Color("ff9a3d")], ["health", life, Color("6fe08a")]]
+	for i in 2:
+		var x := panel.position.x + panel.size.x * (0.27 + 0.46 * i)
+		Look.text(self, columns[i][1], Vector2(x, panel.position.y + 20), 28, columns[i][2], false)
+		Look.text(self, columns[i][0], Vector2(x, panel.position.y + 41), 16, Look.MUTED, false)
+	var words: String = MOVE_WORDS[c.move] % Cards.steps(card, merged)
+	Look.text(self, words, Vector2(center.x, panel.position.y + (62 if c.range > 1 else 70)), 17, Look.CREAM, false)
+	if c.range > 1:
+		Look.text(self, "Shoots %d tiles far" % c.range, Vector2(center.x, panel.position.y + 81), 17, Look.CREAM, false)
 
 
-func _text_left(text: String, at: Vector2, font_size: int, color: Color) -> void:
-	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
-
-
-func _side_color(side: int) -> Color:
-	return BLUE if side == Battle.PLAYER else RED
-
-
-func _tile_rect(tile: Vector2i) -> Rect2:
-	return Rect2(BOARD + Vector2(tile) * TILE, Vector2(TILE - 6, TILE - 6))
-
-
-func _tile_at(at: Vector2) -> Vector2i:
-	var tile := Vector2i(((at - BOARD) / TILE).floor())
-	return tile if battle.on_board(tile) else Vector2i(-1, -1)
-
-
-func _card_rect(i: int) -> Rect2:
-	return Rect2(Vector2(160 + i * (CARD.x + 12), HAND_Y), CARD)
-
-
-func _add_label(rect: Rect2) -> Label:
-	var label := Label.new()
-	label.position = rect.position
-	label.size = rect.size
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(label)
-	return label
-
-
-func _add_button(text: String, rect: Rect2, action: Callable) -> Button:
+func _add_button(parent: Control, words: String, font_size: int, action: Callable) -> Button:
 	var button := Button.new()
-	button.text = text
-	button.position = rect.position
-	button.size = rect.size
+	button.text = words
 	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", font_size)
 	button.pressed.connect(action)
-	add_child(button)
+	parent.add_child(button)
 	return button
