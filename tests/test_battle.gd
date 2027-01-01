@@ -19,9 +19,10 @@ func _init() -> void:
 	test_mulligan()
 	test_screens_load()
 	test_difficulty()
+	test_clean_kills()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 12, "only %d of 12 tests reached their end" % finished)
+	check(finished == 13, "only %d of 13 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -226,24 +227,55 @@ func test_difficulty() -> void:
 		var b := Battle.create(1, level)
 		b.end_turn()
 		check(b.s.energy[1] == [2, 4, 4, 5][level], "early energy on level %d" % level)
-	# Hard must decide the same whatever the player holds or anyone will draw.
-	var b := Battle.create(5, Battle.Difficulty.HARD)
-	for i in 400:
-		if b.is_over():
-			break
-		if b.s.active == Battle.ENEMY:
-			var other := Battle.from_data(b.to_data())
-			other.s.hand[0] = ["giant", "giant", "strike"]
-			other.s.draw = [["giant"], ["giant"]]
-			other.s.discard = [["giant"], ["giant"]]
-			other._rng.seed = 999
-			check(ComputerPlayer.choose(b) == ComputerPlayer.choose(other), "hard level peeked at hidden cards")
-		var copy := Battle.from_data(b.to_data())
-		ComputerPlayer.act(copy)
-		ComputerPlayer.act(b)
-		check(copy.to_data() == b.to_data(), "hard level continues the same after reloading")
-	check(b.is_over(), "hard battle ends")
+	# Hard and Expert must decide the same whatever the player holds or anyone will draw.
+	for level in [Battle.Difficulty.HARD, Battle.Difficulty.EXPERT]:
+		var b := Battle.create(5, level)
+		for i in 400:
+			if b.is_over():
+				break
+			if b.s.active == Battle.ENEMY:
+				var other := Battle.from_data(b.to_data())
+				other.s.hand[0] = ["giant", "giant", "strike"]
+				other.s.draw = [["giant"], ["giant"]]
+				other.s.discard = [["giant"], ["giant"]]
+				other._rng.seed = 999
+				check(ComputerPlayer.choose(b) == ComputerPlayer.choose(other), "level %d peeked at hidden cards" % level)
+			var copy := Battle.from_data(b.to_data())
+			ComputerPlayer.act(copy)
+			ComputerPlayer.act(b)
+			check(copy.to_data() == b.to_data(), "level %d continues the same after reloading" % level)
+		check(b.is_over(), "battle on level %d ends" % level)
 	finished += 1
+
+
+func test_clean_kills() -> void:
+	# The archer must shoot first, so that the soldier can finish and survive.
+	var b := Battle.create(1)
+	var archer := put(b, "archer", 0, Vector2i(2, 1))
+	var soldier := put(b, "soldier", 0, Vector2i(3, 2))
+	var knight := put(b, "knight", 1, Vector2i(4, 1))
+	soldier.merged = true
+	soldier.hp = 5
+	b.s.hand[0] = []
+	var plan: Dictionary = ComputerPlayer._best(ComputerPlayer._kill_plans(b), 0.0)
+	check(ComputerPlayer._perform_all(b, plan.steps), "kill plan can be carried out")
+	check(b.piece_by_id(knight.id).is_empty() and not b.piece_by_id(soldier.id).is_empty()
+		and not b.piece_by_id(archer.id).is_empty(), "knight destroyed without losses")
+	# Clear the tile, then step on it with another piece.
+	b = Battle.create(1)
+	b.s.turn = 5
+	b.s.hand[0] = []
+	put(b, "archer", 0, Vector2i(1, 2))
+	put(b, "scout", 0, Vector2i(2, 3))
+	put(b, "scout", 1, Vector2i(3, 2)).hp = 2
+	for kill in ComputerPlayer._kill_plans(b):
+		if not ComputerPlayer._steal_plans(b, kill).is_empty():
+			var energy: int = b.s.energy[0]
+			check(ComputerPlayer._perform_all(b, ComputerPlayer._steal_plans(b, kill)[0]), "steal plan can be carried out")
+			check(b.s.energy[0] == energy + 1, "stealing a tile gives energy")
+			finished += 1
+			return
+	check(false, "no way found to steal the tile")
 
 
 func test_bad_save_is_ignored() -> void:

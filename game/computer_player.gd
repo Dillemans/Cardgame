@@ -5,15 +5,18 @@ class_name ComputerPlayer
 ## Easy and Normal judge each action by itself.
 ## Hard tries out its best options on an imagined copy, including the reply, and
 ## fights for the board before it goes for the base.
-## Expert plays like Hard but gets extra energy, see battle.gd. Trying more
-## options, planning whole turns, looking further ahead, valuing unfinished
-## merges and other ways to value pieces did not beat Hard in tests.
+## Expert also looks for clean kills with several pieces together, steals resource
+## tiles, and expects clean kills in the reply. Without extra energy it won 165 of
+## 276 battles against Hard. It also gets extra energy, see battle.gd.
+##
+## Tried without success: more options, planning whole turns step by step, looking
+## another turn ahead, valuing unfinished merges, other ways to value pieces.
 
 ## How many piece actions and card plays Hard tries out.
 const HARD_PIECE_OPTIONS := 8
 const HARD_CARD_OPTIONS := 6
-static var EXPERT_KILL_PLANS := 10
-static var REPLY_KILLS := true
+## How many ways to destroy a piece Expert tries out.
+const EXPERT_KILL_PLANS := 10
 ## How attractive one point of base damage is when judging a single attack.
 const RUSH := 3.0
 const BOARD_FIRST := 1.0
@@ -189,7 +192,7 @@ static func _top(actions: Array[Dictionary], count: int) -> Array[Dictionary]:
 static func _score_after_reply(b: Battle, expert: bool) -> float:
 	var side: int = b.s.active
 	b.end_turn()
-	if expert and REPLY_KILLS:
+	if expert:
 		for i in 3:
 			if b.is_over():
 				break

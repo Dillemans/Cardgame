@@ -36,6 +36,8 @@ var _hover := Vector2i(-1, -1)
 ## While a piece slides, its distance from its real tile, by piece id.
 var _slide := {}
 var _log_lines: Array[String] = []
+## The background task in which the enemy is thinking, or -1.
+var _thinking := -1
 var _font := ThemeDB.fallback_font
 var _end_button: Button
 var _mulligan_button: Button
@@ -134,8 +136,22 @@ func _run_enemy_turn() -> void:
 		var pause := create_tween()
 		pause.tween_interval(seconds_per_enemy_action)
 		await pause.finished
-		ComputerPlayer.act(battle)
+		# Think on a copy in the background, so that the screen keeps moving.
+		var copy := Battle.from_data(battle.to_data())
+		var decision := []
+		_thinking = WorkerThreadPool.add_task(func(): decision.append(ComputerPlayer.choose(copy)))
+		while not WorkerThreadPool.is_task_completed(_thinking):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(_thinking)
+		_thinking = -1
+		ComputerPlayer.perform(battle, decision[0])
 		_after_action()
+
+
+func _exit_tree() -> void:
+	if _thinking >= 0:
+		WorkerThreadPool.wait_for_task_completion(_thinking)
+		_thinking = -1
 
 
 # --- After every action: save, then show what happened ---

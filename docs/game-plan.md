@@ -33,7 +33,7 @@ Goal: a friend can play it five times without any explanation.
 **Must have, in suggested build order**
 
 1. Easy to open, without importing into Godot (Android app suggested, not tried yet)
-2. Three difficulty levels *(first version done)*
+2. Difficulty levels: Easy, Normal, Hard and Expert *(first version done)*
 3. Two decks (themes still to be chosen together)
 4. Choosing a deck and difficulty before a battle, and a collection screen to look at all cards
 5. A short tutorial battle instead of the help text, simple sounds and better animations
@@ -63,4 +63,7 @@ Goal: a friend can play it five times without any explanation.
 - The deck has three of each basic piece, one Knight, one Giant and three effects.
 - A destroyed piece goes to your discard pile, so you can draw it again.
 - The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
-- On Easy and Normal the computer judges each action by itself. On Hard it also thinks ahead: it tries out its best options and your possible reply. It never looks at your hand or at cards still to be drawn.
+- On Easy and Normal the computer judges each action by itself.
+- On Hard it tries out its best options and your possible reply, and fights for the board before it goes for the base.
+- On Expert it also combines pieces for clean kills, steals resource tiles, and expects you to do the same. It gets 1 extra energy every turn, which the start screen says openly.
+- The computer never looks at your hand or at cards still to be drawn.
