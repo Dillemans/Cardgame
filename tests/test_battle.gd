@@ -89,9 +89,20 @@ func test_wells_give_energy() -> void:
 	var b := Battle.create(1)
 	var scout := put(b, "scout", 0, Vector2i(2, 0))
 	b.move_piece(scout.id, Vector2i(3, 0))
+	check(b.s.wells[Vector2i(3, 0)] == Battle.NOBODY, "closed tile cannot be captured")
 	b.end_turn()
 	b.end_turn()
-	check(b.s.energy[0] == 4, "captured tile adds 1 energy")
+	check(b.s.energy[0] == 3, "closed tile gives no energy")
+	b.end_turn()
+	b.end_turn()
+	check(b.s.wells[Vector2i(3, 0)] == 0, "waiting piece captures the tile when it opens")
+	check(b.s.energy[0] == 5, "captured tile adds 1 energy")
+	b.move_piece(scout.id, Vector2i(2, 0))
+	check(b.s.wells[Vector2i(3, 0)] == 0, "tile stays yours after leaving")
+	b.end_turn()
+	var enemy := put(b, "scout", 1, Vector2i(4, 0))
+	b.move_piece(enemy.id, Vector2i(3, 0))
+	check(b.s.wells[Vector2i(3, 0)] == 1, "enemy can take the tile over")
 	finished += 1
 
 

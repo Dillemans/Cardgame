@@ -18,7 +18,7 @@ const HELP := "How to play
 Click a card, then a green tile.
 Click a piece, then a green tile to move or a red tile to attack.
 
-Yellow tiles are resources: walk onto one for +1 energy each turn.
+Yellow tiles are resources. From turn 3, stand on one to capture it: +1 energy each turn.
 
 Destroy the red base on the right."
 
@@ -230,9 +230,14 @@ func _draw() -> void:
 			draw_rect(rect, Color(0.20, 0.22, 0.27))
 			if battle.s.wells.has(tile):
 				var holder: int = battle.s.wells[tile]
-				draw_rect(rect, Color(GOLD, 0.35))
-				draw_rect(rect.grow(-3), GOLD if holder == Battle.NOBODY else _side_color(holder), false, 5)
-				_text("+1", rect.position + Vector2(0, 54), TILE - 6, 22, GOLD)
+				if battle.wells_open():
+					draw_rect(rect, Color(GOLD, 0.35))
+					draw_rect(rect.grow(-3), GOLD if holder == Battle.NOBODY else _side_color(holder), false, 5)
+					_text("+1", rect.position + Vector2(0, 54), TILE - 6, 22, GOLD)
+				else:
+					draw_rect(rect.grow(-2), Color(GOLD, 0.5), false, 2)
+					_text("Opens", rect.position + Vector2(0, 38), TILE - 6, 16, GOLD)
+					_text("turn %d" % Battle.WELLS_OPEN_TURN, rect.position + Vector2(0, 60), TILE - 6, 16, GOLD)
 			if tile in moves:
 				draw_rect(rect, Color(GREEN, 0.35))
 			if tile in attacks:
