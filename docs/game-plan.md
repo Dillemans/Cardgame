@@ -32,7 +32,7 @@ Later idea: challenge events made of several battles.
 - You draw 5 cards each turn and discard what is left at the end.
 - Pieces are placed in the two columns on your own side and can act from the next turn.
 - Each turn a piece can move once and then attack once. Attacking ends its turn.
-- A piece that survives an attack strikes back if it can reach the attacker.
+- When pieces fight, both deal their damage at the same moment, even if one or both are destroyed. Only a ranged piece attacking from a distance its target cannot reach avoids being hit. Later, abilities may change this.
 - Walking onto a resource tile captures it. It stays yours until the enemy walks onto it.
 - A destroyed piece goes to your discard pile, so you can draw it again.
 - The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns.

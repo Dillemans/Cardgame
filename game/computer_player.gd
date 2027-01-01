@@ -60,7 +60,7 @@ static func _attack_value(b: Battle, p: Dictionary, from: Vector2i, target: Vect
 	if Battle.distance(target, Battle.BASES[p.owner]) <= 2:
 		value += 4.0
 	if me.attack >= other.hp:
-		return value + them.cost * 3.0
+		value += them.cost * 3.0
 	if Battle.distance(from, target) <= them.range:
 		value -= them.attack * 1.5
 		if them.attack >= p.hp:

@@ -2,10 +2,13 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/test_battle.gd
 
 var failures := 0
+## Counts tests that reached their end, so a script error cannot look like a pass.
+var finished := 0
 
 
 func _init() -> void:
-	SaveGame.path = "user://test_battle.save"
+	# Own file per run, so runs at the same time do not disturb each other.
+	SaveGame.path = "user://test_battle_%d.save" % OS.get_process_id()
 	test_energy_grows()
 	test_movement_differs()
 	test_new_piece_waits_and_attack_rules()
@@ -13,6 +16,7 @@ func _init() -> void:
 	test_effects()
 	test_bad_save_is_ignored()
 	test_full_battles()
+	check(finished == 7, "only %d of 7 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -40,6 +44,7 @@ func test_energy_grows() -> void:
 		var enemy_expected: int = expected + (2 if b.s.turn <= 2 else 0)
 		check(b.s.energy[1] == enemy_expected, "enemy energy should be %d" % enemy_expected)
 		b.end_turn()
+	finished += 1
 
 
 func test_movement_differs() -> void:
@@ -54,6 +59,7 @@ func test_movement_differs() -> void:
 		put(b, "guard", 1, tile)
 	check(Vector2i(3, 0) not in b.move_targets(soldier), "soldier cannot walk through pieces")
 	check(Vector2i(3, 1) in b.move_targets(knight), "knight leaps over pieces")
+	finished += 1
 
 
 func test_new_piece_waits_and_attack_rules() -> void:
@@ -65,11 +71,18 @@ func test_new_piece_waits_and_attack_rules() -> void:
 	var soldier := put(b, "soldier", 0, Vector2i(3, 3))
 	var guard := put(b, "guard", 1, Vector2i(4, 3))
 	check(b.attack(soldier.id, guard.pos), "soldier attacks")
-	check(guard.hp == 6 and soldier.hp == 3, "survivor strikes back")
+	check(guard.hp == 6 and soldier.hp == 3, "both pieces take damage")
 	check(not b.attack(soldier.id, guard.pos), "only one attack per turn")
 	var archer := put(b, "archer", 0, Vector2i(2, 3))
 	b.attack(archer.id, guard.pos)
-	check(guard.hp == 4 and archer.hp == 3, "no strike back out of reach")
+	check(guard.hp == 4 and archer.hp == 3, "ranged attack from a distance is free")
+	b = Battle.create(1)
+	var mine := put(b, "dancer", 0, Vector2i(3, 3))
+	var theirs := put(b, "dancer", 1, Vector2i(4, 3))
+	b.attack(mine.id, theirs.pos)
+	check(b.s.pieces.is_empty(), "two melee pieces can destroy each other")
+	check("dancer" in b.s.discard[0] and "dancer" in b.s.discard[1], "both go to discard")
+	finished += 1
 
 
 func test_wells_give_energy() -> void:
@@ -79,6 +92,7 @@ func test_wells_give_energy() -> void:
 	b.end_turn()
 	b.end_turn()
 	check(b.s.energy[0] == 4, "captured tile adds 1 energy")
+	finished += 1
 
 
 func test_effects() -> void:
@@ -92,6 +106,7 @@ func test_effects() -> void:
 	check(b.play_card(1, guard.pos) and guard.hp == 8, "healing stops at full health")
 	check(b.play_card(0, scout.pos) and b.piece_at(Vector2i(4, 1)).is_empty(), "strike destroys")
 	check("scout" in b.s.discard[1], "destroyed piece goes to discard")
+	finished += 1
 
 
 func test_bad_save_is_ignored() -> void:
@@ -101,6 +116,7 @@ func test_bad_save_is_ignored() -> void:
 	file.store_var({"version": -1})
 	file.close()
 	check(SaveGame.restore() == null, "save from another version is ignored")
+	finished += 1
 
 
 ## The computer plays both sides. Also saves and reloads after every action and
@@ -133,3 +149,4 @@ func test_full_battles() -> void:
 	turns.sort()
 	print("200 battles: first side won %d, second %d. Turns: shortest %d, middle %d, longest %d" % [
 		wins[0], wins[1], turns[0], turns[turns.size() / 2], turns[-1]])
+	finished += 1
