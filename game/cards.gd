@@ -57,5 +57,6 @@ static func describe(card: String, merged := false) -> String:
 		return "Heal one of your pieces by %d." % c.amount
 	var move_text: String = {"walk": "Walks", "diagonal": "Diagonal", "leap": "Leaps"}[c.move]
 	move_text += " %d" % steps(card, merged)
-	return "Attack %d  Health %d\n%s\nRange %d" % [
-		attack(card, merged), health(card, merged), move_text, c.range]
+	var range_text := "Range %d" % c.range + (", in a line" if c.range > 1 else "")
+	return "Attack %d  Health %d\n%s\n%s" % [
+		attack(card, merged), health(card, merged), move_text, range_text]

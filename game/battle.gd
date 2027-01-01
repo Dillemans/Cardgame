@@ -119,22 +119,20 @@ func would_merge(card: String, side: int) -> bool:
 	return Cards.is_piece(card) and copies_on_board(card, side).size() >= 2
 
 
-## Can this piece hit `target` from `from`? Its own side never blocks a shot,
-## the other side does. A shot between two tiles is blocked only if both are.
+## Can this piece hit `target` from `from`? Only in a straight or diagonal
+## line. Its own side never blocks a shot, the other side does.
 func can_hit(p: Dictionary, from: Vector2i, target: Vector2i) -> bool:
+	var gap := target - from
 	var tiles := distance(from, target)
 	if tiles > Cards.ALL[p.card].range:
 		return false
-	for nudge in [0.01, -0.01]:
-		var clear := true
-		for i in range(1, tiles):
-			var point := Vector2(from) + Vector2(target - from) * i / tiles
-			var blocker := piece_at(Vector2i((point + Vector2(nudge, nudge)).round()))
-			if not blocker.is_empty() and blocker.owner != p.owner:
-				clear = false
-		if clear:
-			return true
-	return false
+	if gap.x != 0 and gap.y != 0 and absi(gap.x) != absi(gap.y):
+		return false
+	for i in range(1, tiles):
+		var blocker := piece_at(from + gap.sign() * i)
+		if not blocker.is_empty() and blocker.owner != p.owner:
+			return false
+	return true
 
 
 func energy_income(side: int) -> int:
