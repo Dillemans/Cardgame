@@ -4,7 +4,8 @@ extends Control
 const DIFFICULTY_HINTS := [
 	"The enemy gets no extra energy",
 	"The enemy gets extra energy early on",
-	"Like Normal, but the enemy thinks ahead",
+	"The enemy thinks ahead and fights for the board",
+	"The smartest enemy",
 ]
 
 var _screen: Control

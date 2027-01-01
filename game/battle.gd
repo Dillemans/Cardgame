@@ -6,6 +6,9 @@ extends RefCounted
 const COLUMNS := 7
 const ROWS := 5
 const BASES := [Vector2i(0, 2), Vector2i(6, 2)]
+const BOARD_RECT := Rect2i(0, 0, COLUMNS, ROWS)
+const STRAIGHT: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+const DIAGONAL: Array[Vector2i] = [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const WELLS := [Vector2i(3, 0), Vector2i(3, 2), Vector2i(3, 4)]
 ## Resource tiles give energy from this turn on, so both sides can get there.
 const WELLS_OPEN_TURN := 3
@@ -22,8 +25,8 @@ const PLAYER := 0
 const ENEMY := 1
 const NOBODY := -1
 const SAVE_VERSION := 3
-enum Difficulty { EASY, NORMAL, HARD }
-const DIFFICULTY_NAMES := ["Easy", "Normal", "Hard"]
+enum Difficulty { EASY, NORMAL, HARD, EXPERT }
+const DIFFICULTY_NAMES := ["Easy", "Normal", "Hard", "Expert"]
 ## Redrawing the opening hand gives the opponent this much energy, once.
 const MULLIGAN_ENERGY := 1
 
@@ -144,8 +147,10 @@ func would_merge(card: String, side: int) -> bool:
 ## line. Its own side never blocks a shot, the other side does.
 func can_hit(p: Dictionary, from: Vector2i, target: Vector2i) -> bool:
 	var gap := target - from
-	var tiles := distance(from, target)
-	if tiles > Cards.ALL[p.card].range:
+	var tiles := maxi(absi(gap.x), absi(gap.y))
+	if tiles <= 1:
+		return true
+	if tiles > Cards.LONGEST_RANGE or tiles > Cards.ALL[p.card].range:
 		return false
 	if gap.x != 0 and gap.y != 0 and absi(gap.x) != absi(gap.y):
 		return false
@@ -193,47 +198,54 @@ func move_targets(p: Dictionary) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if is_over() or p.owner != s.active or p.moved or p.attacked:
 		return result
+	# Looked up very often when the computer thinks ahead, so collect it once.
+	var taken := {BASES[0]: true, BASES[1]: true}
+	for other in s.pieces:
+		taken[other.pos] = true
+	var start: Vector2i = p.pos
 	var steps := Cards.steps(p.card, p.merged)
 	match Cards.ALL[p.card].move:
 		"walk":
-			var frontier: Array[Vector2i] = [p.pos]
+			var frontier: Array[Vector2i] = [start]
 			for step in steps:
 				var next: Array[Vector2i] = []
 				for from in frontier:
-					for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-						var to: Vector2i = from + dir
-						if is_empty(to) and to not in result:
+					for dir: Vector2i in STRAIGHT:
+						var to := from + dir
+						if BOARD_RECT.has_point(to) and not taken.has(to):
+							taken[to] = true
 							result.append(to)
 							next.append(to)
 				frontier = next
 		"diagonal":
-			for dir in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+			for dir: Vector2i in DIAGONAL:
 				for step in range(1, steps + 1):
-					var to: Vector2i = p.pos + dir * step
-					if not is_empty(to):
+					var to := start + dir * step
+					if not BOARD_RECT.has_point(to) or taken.has(to):
 						break
 					result.append(to)
 		"leap":
-			for x in COLUMNS:
-				for y in ROWS:
+			for x in range(start.x - steps, start.x + steps + 1):
+				for y in range(start.y - steps, start.y + steps + 1):
 					var to := Vector2i(x, y)
-					if is_empty(to) and distance(p.pos, to) <= steps:
+					if BOARD_RECT.has_point(to) and not taken.has(to):
 						result.append(to)
 	return result
 
 
 ## Enemy tiles this piece can hit, optionally imagined from another tile.
-func attack_targets(p: Dictionary, from: Vector2i = Vector2i(-1, -1)) -> Array[Vector2i]:
+func attack_targets(p: Dictionary, from := Vector2i(-1, -1)) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if is_over() or p.owner != s.active or p.attacked:
 		return result
 	if from.x < 0:
 		from = p.pos
+	var side: int = p.owner
 	for other in s.pieces:
-		if other.owner != p.owner and can_hit(p, from, other.pos):
+		if other.owner != side and can_hit(p, from, other.pos):
 			result.append(other.pos)
-	if can_hit(p, from, BASES[1 - p.owner]):
-		result.append(BASES[1 - p.owner])
+	if can_hit(p, from, BASES[1 - side]):
+		result.append(BASES[1 - side])
 	return result
 
 

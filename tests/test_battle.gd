@@ -160,6 +160,7 @@ func test_blocking() -> void:
 func test_merging() -> void:
 	for card in Cards.ALL:
 		if Cards.is_piece(card):
+			check(Cards.ALL[card].range <= Cards.LONGEST_RANGE, "LONGEST_RANGE is too short for %s" % card)
 			check(Cards.attack(card, true) > 3 * Cards.attack(card, false)
 				and Cards.health(card, true) > 3 * Cards.health(card, false), "merged %s beats three" % card)
 	var b := Battle.create(1)
@@ -236,7 +237,7 @@ func test_difficulty() -> void:
 			other.s.draw = [["giant"], ["giant"]]
 			other.s.discard = [["giant"], ["giant"]]
 			other._rng.seed = 999
-			check(ComputerPlayer._think_ahead(b) == ComputerPlayer._think_ahead(other), "hard level peeked at hidden cards")
+			check(ComputerPlayer.choose(b) == ComputerPlayer.choose(other), "hard level peeked at hidden cards")
 		var copy := Battle.from_data(b.to_data())
 		ComputerPlayer.act(copy)
 		ComputerPlayer.act(b)
