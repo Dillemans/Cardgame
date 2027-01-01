@@ -33,7 +33,7 @@ Goal: a friend can play it five times without any explanation.
 **Must have, in suggested build order**
 
 1. Easy to open, without importing into Godot (Android app suggested, not tried yet)
-2. Three difficulty levels
+2. Three difficulty levels *(first version done)*
 3. Two decks (themes still to be chosen together)
 4. Choosing a deck and difficulty before a battle, and a collection screen to look at all cards
 5. A short tutorial battle instead of the help text, simple sounds and better animations
@@ -62,4 +62,5 @@ Goal: a friend can play it five times without any explanation.
 - When you place the third copy of a piece while two are on the board, they merge into one piece where the third was placed, so strength cannot jump forward. It is stronger than the three together: their combined attack plus 1, combined health plus 2, 1 extra step, and full health, and can act from the next turn. When destroyed, all three cards go to the discard pile. Merged pieces do not merge again.
 - The deck has three of each basic piece, one Knight, one Giant and three effects.
 - A destroyed piece goes to your discard pile, so you can draw it again.
-- The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns.
+- The computer follows the same rules with the same deck. Because you go first, it gets 2 extra energy on its first two turns, except on Easy.
+- On Easy and Normal the computer judges each action by itself. On Hard it also thinks ahead: it tries out its best options and your possible reply. It never looks at your hand or at cards still to be drawn.

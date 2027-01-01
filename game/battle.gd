@@ -22,6 +22,8 @@ const PLAYER := 0
 const ENEMY := 1
 const NOBODY := -1
 const SAVE_VERSION := 3
+enum Difficulty { EASY, NORMAL, HARD }
+const DIFFICULTY_NAMES := ["Easy", "Normal", "Hard"]
 ## Redrawing the opening hand gives the opponent this much energy, once.
 const MULLIGAN_ENERGY := 1
 
@@ -31,14 +33,15 @@ var events: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 
 
-static func create(battle_seed: int = -1) -> Battle:
+static func create(battle_seed := -1, difficulty := Difficulty.NORMAL) -> Battle:
 	var b := Battle.new()
 	if battle_seed >= 0:
 		b._rng.seed = battle_seed
 	else:
 		b._rng.randomize()
 	b.s = {
-		"version": SAVE_VERSION, "turn": 1, "active": PLAYER, "winner": NOBODY, "next_id": 1,
+		"version": SAVE_VERSION, "difficulty": difficulty,
+		"turn": 1, "active": PLAYER, "winner": NOBODY, "next_id": 1,
 		"base_hp": [BASE_HEALTH, BASE_HEALTH], "energy": [0, 0],
 		"draw": [[], []], "hand": [[], []], "discard": [[], []],
 		"pieces": [], "rng": 0,
@@ -58,8 +61,8 @@ static func create(battle_seed: int = -1) -> Battle:
 static func from_data(data: Dictionary) -> Battle:
 	var b := Battle.new()
 	b.s = data.duplicate(true)
-	# Battles saved before mulligans existed do not have these yet.
-	b.s.merge({"mulligan_used": [false, false], "extra_energy": [0, 0]})
+	# Battles saved by older versions do not have these yet.
+	b.s.merge({"difficulty": Difficulty.NORMAL, "mulligan_used": [false, false], "extra_energy": [0, 0]})
 	b._rng.state = b.s.rng
 	return b
 
@@ -67,6 +70,17 @@ static func from_data(data: Dictionary) -> Battle:
 func to_data() -> Dictionary:
 	s.rng = _rng.state
 	return s.duplicate(true)
+
+
+## A copy for thinking ahead. It holds only what the active side can know:
+## no cards in the other hand, and nothing about what will be drawn.
+func imagine() -> Battle:
+	var b := Battle.new()
+	b.s = s.duplicate(true)
+	b.s.draw = [[], []]
+	b.s.discard = [[], []]
+	b.s.hand[1 - s.active] = []
+	return b
 
 
 # --- Questions about the battle ---
@@ -143,7 +157,8 @@ func can_hit(p: Dictionary, from: Vector2i, target: Vector2i) -> bool:
 
 
 func energy_income(side: int) -> int:
-	var bonus := SECOND_SIDE_BONUS if side == ENEMY and s.turn <= SECOND_SIDE_BONUS_TURNS else 0
+	var bonus := SECOND_SIDE_BONUS if (side == ENEMY
+		and s.turn <= SECOND_SIDE_BONUS_TURNS and s.difficulty != Difficulty.EASY) else 0
 	return mini(START_ENERGY + s.turn - 1, MAX_ENERGY) + bonus
 
 

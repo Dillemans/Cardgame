@@ -1,15 +1,82 @@
 class_name ComputerPlayer
 ## Picks and performs one action at a time for the side whose turn it is.
-## It follows the same rules as the player and looks only one action ahead.
+## It follows the same rules as the player.
+##
+## Easy and Normal judge each action by itself. Hard also tries out its best
+## options on an imagined copy, including the other side's reply.
+
+## How many piece actions and card plays Hard tries out. More is smarter but slower.
+const HARD_PIECE_OPTIONS := 8
+const HARD_CARD_OPTIONS := 6
 
 
-static func act(b: Battle) -> void:
+## Without a level, the enemy plays at the battle's difficulty.
+static func act(b: Battle, level := -1) -> void:
+	if level < 0:
+		level = b.s.difficulty if b.s.active == Battle.ENEMY else Battle.Difficulty.NORMAL
 	if b.can_mulligan() and not _can_place_piece(b):
 		b.mulligan()
 		return
-	if _use_piece(b) or _use_card(b):
-		return
+	var done := false
+	if level == Battle.Difficulty.HARD:
+		done = _perform(b, _think_ahead(b))
+	else:
+		done = _simple_action(b)
+	if not done:
+		b.end_turn()
+
+
+static func _simple_action(b: Battle) -> bool:
+	return (_perform(b, _best(_piece_actions(b), 0.01))
+		or _perform(b, _best(_card_actions(b), 0.0)))
+
+
+## Returns the action with the best outcome, or {} if ending the turn is best.
+static func _think_ahead(b: Battle) -> Dictionary:
+	var options := _top(_piece_actions(b), HARD_PIECE_OPTIONS)
+	options.append_array(_top(_card_actions(b), HARD_CARD_OPTIONS))
+	var best := {}
+	var best_score := _score_after_reply(b.imagine())
+	for option in options:
+		var imagined := b.imagine()
+		if not _perform(imagined, option):
+			continue
+		while not imagined.is_over() and _simple_action(imagined):
+			pass
+		var score := _score_after_reply(imagined)
+		if score > best_score:
+			best_score = score
+			best = option
+	return best
+
+
+static func _top(actions: Array[Dictionary], count: int) -> Array[Dictionary]:
+	actions.sort_custom(func(x, y): return x.value > y.value)
+	return actions.slice(0, count)
+
+
+## Ends the imagined turn, lets the other side answer with the pieces it has on
+## the board, and judges the result.
+static func _score_after_reply(b: Battle) -> float:
+	var side: int = b.s.active
 	b.end_turn()
+	while not b.is_over() and _perform(b, _best(_piece_actions(b), 0.01)):
+		pass
+	return _score(b, side)
+
+
+static func _score(b: Battle, side: int) -> float:
+	if b.is_over():
+		return 10000.0 if b.s.winner == side else -10000.0
+	var score: float = 2.0 * (b.s.base_hp[side] - b.s.base_hp[1 - side])
+	for p in b.s.pieces:
+		var health: float = float(p.hp) / Cards.health(p.card, p.merged)
+		var value := _worth(p) * (1.5 + 1.5 * health)
+		if p.pos in Battle.WELLS:
+			value += 2.0
+		value -= 0.2 * Battle.distance(p.pos, Battle.BASES[1 - p.owner])
+		score += value if p.owner == side else -value
+	return score
 
 
 static func _can_place_piece(b: Battle) -> bool:
@@ -19,35 +86,39 @@ static func _can_place_piece(b: Battle) -> bool:
 	return false
 
 
-static func _use_piece(b: Battle) -> bool:
-	var best_gain := 0.01
-	var best_piece := {}
-	var best_tile := Vector2i.ZERO
-	var best_is_move := false
+static func _best(actions: Array[Dictionary], minimum: float) -> Dictionary:
+	var best := {}
+	for action in actions:
+		if action.value > (minimum if best.is_empty() else best.value):
+			best = action
+	return best
+
+
+static func _perform(b: Battle, action: Dictionary) -> bool:
+	match action.get("do"):
+		"move":
+			return b.move_piece(action.id, action.tile)
+		"attack":
+			return b.attack(action.id, action.tile)
+		"play":
+			return b.play_card(action.index, action.tile)
+	return false
+
+
+static func _piece_actions(b: Battle) -> Array[Dictionary]:
+	var actions: Array[Dictionary] = []
 	for p in b.s.pieces:
 		if p.owner != b.s.active:
 			continue
 		for target in b.attack_targets(p):
 			# Small bonus: if a good attack is possible now, prefer it to moving.
-			var gain := _attack_value(b, p, p.pos, target) + 0.5
-			if gain > best_gain:
-				best_gain = gain
-				best_piece = p
-				best_tile = target
-				best_is_move = false
+			actions.append({"do": "attack", "id": p.id, "tile": target,
+				"value": _attack_value(b, p, p.pos, target) + 0.5})
 		var stay := _place_value(b, p, p.pos)
 		for tile in b.move_targets(p):
-			var gain := _place_value(b, p, tile) - stay
-			if gain > best_gain:
-				best_gain = gain
-				best_piece = p
-				best_tile = tile
-				best_is_move = true
-	if best_piece.is_empty():
-		return false
-	if best_is_move:
-		return b.move_piece(best_piece.id, best_tile)
-	return b.attack(best_piece.id, best_tile)
+			actions.append({"do": "move", "id": p.id, "tile": tile,
+				"value": _place_value(b, p, tile) - stay})
+	return actions
 
 
 static func _place_value(b: Battle, p: Dictionary, tile: Vector2i) -> float:
@@ -86,11 +157,9 @@ static func _worth(p: Dictionary) -> int:
 	return Cards.ALL[p.card].cost * (4 if p.merged else 1)
 
 
-static func _use_card(b: Battle) -> bool:
+static func _card_actions(b: Battle) -> Array[Dictionary]:
+	var actions: Array[Dictionary] = []
 	var hand: Array = b.s.hand[b.s.active]
-	var best_value := 0.0
-	var best_index := -1
-	var best_tile := Vector2i.ZERO
 	for i in hand.size():
 		var c: Dictionary = Cards.ALL[hand[i]]
 		for tile in b.card_targets(hand[i]):
@@ -105,11 +174,8 @@ static func _use_card(b: Battle) -> bool:
 					value = _worth(p) * 3.0
 				elif c.effect == "heal" and Cards.health(p.card, p.merged) - p.hp >= c.amount:
 					value = 3.0
-			if value > best_value:
-				best_value = value
-				best_index = i
-				best_tile = tile
-	return best_index >= 0 and b.play_card(best_index, best_tile)
+			actions.append({"do": "play", "index": i, "tile": tile, "value": value})
+	return actions
 
 
 static func _nearest_goal(b: Battle, tile: Vector2i) -> int:

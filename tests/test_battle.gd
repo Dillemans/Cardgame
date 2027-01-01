@@ -18,9 +18,10 @@ func _init() -> void:
 	test_merging()
 	test_mulligan()
 	test_screens_load()
+	test_difficulty()
 	test_bad_save_is_ignored()
 	test_full_battles()
-	check(finished == 11, "only %d of 11 tests reached their end" % finished)
+	check(finished == 12, "only %d of 12 tests reached their end" % finished)
 	SaveGame.clear()
 	print("FAILED: %d" % failures if failures else "All checks passed")
 	quit(1 if failures else 0)
@@ -207,6 +208,7 @@ func test_mulligan() -> void:
 	var old := Battle.create(1).to_data()
 	old.erase("mulligan_used")
 	old.erase("extra_energy")
+	old.erase("difficulty")
 	check(Battle.from_data(old).end_turn(), "battles saved by version 8 still work")
 	finished += 1
 
@@ -215,6 +217,31 @@ func test_screens_load() -> void:
 	for path in ["res://game/main.gd", "res://game/battle_view.gd"]:
 		var script: GDScript = load(path)
 		check(script != null and script.can_instantiate(), "%s has an error" % path)
+	finished += 1
+
+
+func test_difficulty() -> void:
+	for level in 3:
+		var b := Battle.create(1, level)
+		b.end_turn()
+		check(b.s.energy[1] == (2 if level == Battle.Difficulty.EASY else 4), "early energy on level %d" % level)
+	# Hard must decide the same whatever the player holds or anyone will draw.
+	var b := Battle.create(5, Battle.Difficulty.HARD)
+	for i in 400:
+		if b.is_over():
+			break
+		if b.s.active == Battle.ENEMY:
+			var other := Battle.from_data(b.to_data())
+			other.s.hand[0] = ["giant", "giant", "strike"]
+			other.s.draw = [["giant"], ["giant"]]
+			other.s.discard = [["giant"], ["giant"]]
+			other._rng.seed = 999
+			check(ComputerPlayer._think_ahead(b) == ComputerPlayer._think_ahead(other), "hard level peeked at hidden cards")
+		var copy := Battle.from_data(b.to_data())
+		ComputerPlayer.act(copy)
+		ComputerPlayer.act(b)
+		check(copy.to_data() == b.to_data(), "hard level continues the same after reloading")
+	check(b.is_over(), "hard battle ends")
 	finished += 1
 
 
